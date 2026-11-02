@@ -320,7 +320,7 @@ window.onerror = function (msg, src, line, col) {
 
   var KZ = {};
   /* このファイルを直したら この数字を +1 する。version.txt にも同じ数字を書く（build_app.py が照合する） */
-  KZ.APP_VERSION = 8;
+  KZ.APP_VERSION = 9;
   KZ.SCHEMA = 1;          /* 端末内保存の形。変えると古い記録は捨てて作り直す */
   KZ.STORE_KEY = 'kurukuru_zukei_v1';
 
@@ -624,7 +624,7 @@ window.onerror = function (msg, src, line, col) {
   KZ.PICS = PICS;
 
   /* ずかん＝はじめの 6ぴき（上の PICS）のあと、7ひき目から ChatGPT の絵（img/zukan/<id>.png・甲虫44種。
-     ちえの もり と 同じ絵・同じ順）。問題には 使わない（回転の 問題は PICS と SHAPES だけ）。
+     ちえの もり と 同じ順。絵は 最終版 R43＝実物の標本に そろえた 写真ふう・512px を 200px に 縮小）。問題には 使わない（回転の 問題は PICS と SHAPES だけ）。
      絵は 読めたら 描く。読めるまでは「?」の まる */
   var ZUKAN_IMGS = [
     ['herakuresu_ookabuto', 'ヘラクレスオオカブト'], ['kookasasu_ookabuto', 'コーカサスオオカブト'], ['atorasu_ookabuto', 'アトラスオオカブト'], ['neputyuun_ookabuto', 'ネプチューンオオカブト'], ['satan_ookabuto', 'サタンオオカブト'],
