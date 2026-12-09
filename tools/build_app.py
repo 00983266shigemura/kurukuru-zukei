@@ -30,6 +30,8 @@ def main():
     app = read(os.path.join(ROOT, 'src', 'app.js'))
     ui = read(os.path.join(ROOT, 'src', 'ui.js'))
     tpl = read(os.path.join(ROOT, 'src', 'template.html'))
+    # ずかんの つながり（6本 共通の 部品・v10）＝正本 ~/dev/zukan-hub/client/zlink.js を そのまま 写した もの（同じかは check_all が md5 で見る）
+    zlink = read(os.path.join(ROOT, 'src', 'zlink.js'))
     m = re.search(r'^\s*KZ\.APP_VERSION = (\d+);', app, re.M)
     if not m:
         sys.exit('✕ src/app.js に APP_VERSION の行がありません')
@@ -40,11 +42,13 @@ def main():
     raw = read(vp).strip()
     if not re.match(r'^\d+$', raw) or int(raw) != ver:
         sys.exit('✕ version.txt（%s）と APP_VERSION（%d）が一致しません' % (raw, ver))
-    if '</script' in app or '</script' in ui:
+    if '</script' in app or '</script' in ui or '</script' in zlink:
         sys.exit('✕ JS の中に </script が含まれています（埋め込むと壊れる）')
-    if tpl.count('<!--APP_JS-->') != 1 or tpl.count('<!--UI_JS-->') != 1:
+    if tpl.count('<!--APP_JS-->') != 1 or tpl.count('<!--UI_JS-->') != 1 or tpl.count('<!--ZLINK_JS-->') != 1:
         sys.exit('✕ template.html の埋め込み印が1つずつではありません')
-    html = tpl.replace('<!--APP_JS-->', app.rstrip('\n')).replace('<!--UI_JS-->', ui.rstrip('\n'))
+    if tpl.find('<!--ZLINK_JS-->') > tpl.find('<!--APP_JS-->'):
+        sys.exit('✕ zlink.js は app.js より前に置く（app.js が 読みこむ ときに ZL.OTHER を 使う）')
+    html = tpl.replace('<!--ZLINK_JS-->', zlink.rstrip('\n')).replace('<!--APP_JS-->', app.rstrip('\n')).replace('<!--UI_JS-->', ui.rstrip('\n'))
     out = os.path.join(ROOT, 'index.html')
     with io.open(out, 'w', encoding='utf-8', newline='\n') as fp:
         fp.write(html)
@@ -60,16 +64,29 @@ def main():
     # ずかん に絵があるなら、クリアせずに 大人が 全部見られる入口（おとなのひと の「ずかんの絵を全部見る」）が要る（しげ 2026-11-01）
     if zids and ('grown-zukan-all' not in ui or 'grown-zukan-all' not in tpl):
         sys.exit('✕ ずかん に絵があるのに、おとなのひと の「ずかんの絵を全部見る」（grown-zukan-all）が ui.js か template.html にありません')
+    # ずかんの「そのほか」（v10）＝zlink.js の Z.OTHER の 10 の うち、自前の canvas の 絵（app.js の PICS）に 無いものだけ 絵（img/zo/<id>.png）
+    zo = re.search(r"Z\.OTHER = \[([^\]]*)\]", zlink)
+    zoids = re.findall(r"'([a-z_]+)'", zo.group(1)) if zo else []
+    pics = re.findall(r"\{ id: '([a-z_]+)'", app.split('var PICS = [')[1].split('KZ.PICS = PICS')[0]) if 'var PICS = [' in app else []
+    if len(zoids) != 10 or len(pics) != 6:
+        sys.exit('✕ zlink.js の Z.OTHER（%d）か app.js の PICS（%d）が読めません' % (len(zoids), len(pics)))
+    zodir = os.path.join(ROOT, 'img', 'zo')
+    zofiles = sorted(f for f in os.listdir(zodir) if f.endswith('.png')) if os.path.isdir(zodir) else []
+    if zofiles != sorted(i + '.png' for i in zoids if i not in pics):
+        sys.exit('✕ img/zo/ のそのほか（%d枚）と Z.OTHER のうち自前に無いもの（%d）が合いません' % (len(zofiles), len([i for i in zoids if i not in pics])))
     zpaths = ['img/zukan/' + f for f in zfiles]
     zsum = hashlib.md5(''.join(md5(os.path.join(ROOT, p)) for p in zpaths).encode('utf-8')).hexdigest()
+    zopaths = ['img/zo/' + f for f in zofiles]
+    zosum = hashlib.md5(''.join(md5(os.path.join(ROOT, p)) for p in zopaths).encode('utf-8')).hexdigest()
     manifest = (
         'CACHE MANIFEST\n'
         '# くるくる ずけい はんすう %d\n'
         '# index.html md5 %s\n'
         '# icon.png md5 %s\n'
         '# img/zukan %d files md5 %s\n'
+        '# img/zo %d files md5 %s\n'
         '\nCACHE:\n./\nindex.html\nicon.png\n%s\n\nNETWORK:\n*\n'
-    ) % (ver, md5(out), md5(icon), len(zpaths), zsum, '\n'.join(zpaths))
+    ) % (ver, md5(out), md5(icon), len(zpaths), zsum, len(zopaths), zosum, '\n'.join(zpaths + zopaths))
     with io.open(os.path.join(ROOT, 'offline.appcache'), 'w', encoding='utf-8', newline='\n') as fp:
         fp.write(manifest)
     print('できました ＝ index.html（%d バイト・はんすう %d・md5 %s）・offline.appcache' % (os.path.getsize(out), ver, md5(out)))

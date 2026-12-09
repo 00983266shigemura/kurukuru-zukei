@@ -1,8 +1,9 @@
 CACHE MANIFEST
-# くるくる ずけい はんすう 9
-# index.html md5 a3656ce420f44dcb307697727eba27f1
+# くるくる ずけい はんすう 10
+# index.html md5 b02117795e63cf41741dc28cd3db5a37
 # icon.png md5 39847f0cf42e05db404fb7ece2228c13
 # img/zukan 44 files md5 5cc6060c4452aa2f0b2bb1f6fd03dcff
+# img/zo 4 files md5 e97fd232e09581c645f5f4a24a142aa8
 
 CACHE:
 ./
@@ -52,6 +53,10 @@ img/zukan/tarandusu_ootsuya.png
 img/zukan/tenaga_kogane.png
 img/zukan/yamato_tamamushi.png
 img/zukan/yooroppa_miyama.png
+img/zo/chou.png
+img/zo/erefasu_zoukabuto.png
+img/zo/kabutomushi.png
+img/zo/kaeru.png
 
 NETWORK:
 *

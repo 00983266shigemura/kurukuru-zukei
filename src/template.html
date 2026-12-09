@@ -148,6 +148,10 @@
   /* おと の えらびと「音のためし」を 1行に（1画面に おさめる）。けっかは 注記の 先頭に 出す */
   .grown .snd-row label{display:inline-block; width:58%;}
   .grown .snd-row select{width:auto; min-width:7em; margin-left:6px;}
+  .zl-row{margin-right:12px; font-size:0.67rem;}
+  .zl-row select{font-size:0.67rem; padding:4px; border:1px solid var(--line); border-radius:8px; color:var(--ink); background:var(--card);}
+  /* ずかんの つながりの 状態＝つなぐ の 下に 1行（見出しの 高さに 入れる＝おとなのひと を 1画面に おさめる） */
+  #grown-zl-stat{display:block; max-width:560px; font-size:0.5rem; line-height:1.5; color:var(--ink-soft); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
   #grown-snd-res{display:block; color:var(--ink); font-weight:bold; font-size:0.58rem; white-space:nowrap; overflow:hidden;}
 
   /* iPad よこおき＝1がめんに おさめる（たて 640px 以内＝Safari の 上の バーが あっても はみださない）。
@@ -280,7 +284,7 @@ window.onerror = function (msg, src, line, col) {
 
 <!-- ===== おとなのひと ===== -->
 <div id="scr-grown" class="screen" style="display:none">
-  <div class="head"><h1>おとなのひと</h1><button id="grown-back" class="sub small right">もどる</button></div>
+  <div class="head"><h1>おとなのひと</h1><button id="grown-back" class="sub small right">もどる</button><span class="right zl-row">ずかんを ほかのアプリと つなぐ <select id="grown-zl"><option value="auto">じどう（iPad）</option><option value="on">この端末も</option></select><span id="grown-zl-stat"></span></span></div>
   <div class="grown"><div class="grown-l">
     <label>なまえ（ひらがな・8もじまで）<input id="grown-name" type="text" maxlength="8"></label>
     <label>1まわりの もんだいの かず
@@ -307,6 +311,9 @@ window.onerror = function (msg, src, line, col) {
   </div></div>
 </div>
 
+<script>
+<!--ZLINK_JS-->
+</script>
 <script>
 <!--APP_JS-->
 </script>

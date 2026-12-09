@@ -5,6 +5,8 @@
 # 終了コード 0=全部PASS / 1=どれか不合格
 ROOT="${0:A:h:h}"
 CHROME="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+# 画面なしブラウザは 時間上限つき・終わったら 必ず 消える 道具 だけで 開く（写し元＝きいて まる tools/check_all.zsh）
+HEADLESS="/Users/shigemurasatoshi/dev/AI_Operating_Vault/50_tools/headless_run.zsh"
 LOG="$ROOT/logs/check_$(date +%Y%m%d_%H%M%S).log"
 FAILFILE="$ROOT/logs/.check_fail"
 mkdir -p "$ROOT/logs"
@@ -13,9 +15,12 @@ rm -f "$FAILFILE"
 print "== 0/7 検査する場所＝$ROOT =="
 print "== 1/7 組み立て =="
 /usr/bin/python3 "$ROOT/tools/build_app.py" || touch "$FAILFILE"
-print "== 2/7 古い書き方だけか（src/app.js・src/ui.js・index.html） =="
+print "== 2/7 古い書き方だけか（src/zlink.js・src/app.js・src/ui.js・index.html） =="
 /usr/bin/python3 "$ROOT/tools/check_es5.py" --selftest || touch "$FAILFILE"
-/usr/bin/python3 "$ROOT/tools/check_es5.py" "$ROOT/src/app.js" "$ROOT/src/ui.js" "$ROOT/index.html" || touch "$FAILFILE"
+/usr/bin/python3 "$ROOT/tools/check_es5.py" "$ROOT/src/zlink.js" "$ROOT/src/app.js" "$ROOT/src/ui.js" "$ROOT/index.html" || touch "$FAILFILE"
+# ずかんの つながり（zlink.js）は 6本 共通＝正本（~/dev/zukan-hub/client/zlink.js）と 同じか
+ZLM=$(md5 -q "$ROOT/src/zlink.js" 2>/dev/null); ZLO=$(md5 -q /Users/shigemurasatoshi/dev/zukan-hub/client/zlink.js 2>/dev/null)
+if [[ -n "$ZLM" && "$ZLM" == "$ZLO" ]]; then print "✓ zlink.js は 正本と 同じ（$ZLM）"; else print "✕ zlink.js が 正本と ちがう（$ZLM・$ZLO）"; touch "$FAILFILE"; fi
 print "== 3/7 字の在庫（絵文字なし）と 子どもの画面の漢字 =="
 /usr/bin/python3 "$ROOT/tools/check_chars.py" "$ROOT/index.html" "$ROOT/README.md" || touch "$FAILFILE"
 /usr/bin/python3 "$ROOT/tools/check_kana.py" --selftest || touch "$FAILFILE"
@@ -25,7 +30,7 @@ print "== 4/7 ホーム画面の絵 =="
 print "== 5/7 自己点検（ブラウザで実行・画面つきの 項目 K26・K30 は 無音の複製の 中で） =="
 /usr/bin/python3 "$ROOT/tools/mkpage.py" || touch "$FAILFILE"
 TMP="$ROOT/logs/selftest_dom.html"
-"$CHROME" --headless=new --disable-gpu --no-sandbox --allow-file-access-from-files --virtual-time-budget=20000 \
+zsh "$HEADLESS" 240 "$CHROME" --headless=new --disable-gpu --no-sandbox --allow-file-access-from-files --virtual-time-budget=20000 \
   --dump-dom "file://$ROOT/tools/test.html" > "$TMP" 2>/dev/null
 RESULT=$(/usr/bin/python3 "$ROOT/tools/read_selftest.py" "$TMP")
 print -r -- "$RESULT"
@@ -33,13 +38,13 @@ print -r -- "$RESULT" | head -1 | grep -q '^PASS=[0-9]* FAIL=0$' || touch "$FAIL
 print "== 6/7 iPad よこおきで 1がめんに おさまるか（1024×640・ぜんぶの がめん・無音の複製で）と 制限時間 =="
 /usr/bin/python3 "$ROOT/tools/mkpage.py" --selftest || touch "$FAILFILE"
 /usr/bin/python3 "$ROOT/tools/mkpage.py" || touch "$FAILFILE"
-FIT=$("$CHROME" --headless=new --disable-gpu --no-sandbox --allow-file-access-from-files --virtual-time-budget=20000 \
+FIT=$(zsh "$HEADLESS" 240 "$CHROME" --headless=new --disable-gpu --no-sandbox --allow-file-access-from-files --virtual-time-budget=20000 \
   --dump-dom "file://$ROOT/tools/fit_check.html#size=1024x640" 2>/dev/null | sed -n '/<pre id="out">/,/<\/pre>/p' | sed -e 's/<pre id="out">//' -e 's/<\/pre>//')
 print -r -- "$FIT"
 # 合格は「FIT=PASS」だけの行（検査ページの中の文字には一致させない）
 print -r -- "$FIT" | grep -qx 'FIT=PASS' || touch "$FAILFILE"
 # 制限時間＝仮想の時計で 本当に 時間を すすめて、じかんぎれ 1回目・2回目・止まる場面を 確かめる（無音の複製で）
-TIMER=$("$CHROME" --headless=new --disable-gpu --no-sandbox --allow-file-access-from-files --virtual-time-budget=200000 \
+TIMER=$(zsh "$HEADLESS" 300 "$CHROME" --headless=new --disable-gpu --no-sandbox --allow-file-access-from-files --virtual-time-budget=200000 \
   --dump-dom "file://$ROOT/tools/timer_check.html" 2>/dev/null | sed -n '/<pre id="out">/,/<\/pre>/p' | sed -e 's/<pre id="out">//' -e 's/<\/pre>//')
 print -r -- "$TIMER"
 print -r -- "$TIMER" | grep -qx 'TIMER=PASS' || touch "$FAILFILE"

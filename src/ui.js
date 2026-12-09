@@ -21,14 +21,14 @@
 
   /* ================= はじめの がめん ================= */
   function renderHome() {
-    var who = S.name ? S.name + ' の' : '', stage = KZ.stageOf(S.cLeaves), pic = KZ.ZUKAN[S.cIndex % KZ.ZUKAN.length];
+    var who = S.name ? S.name + ' の' : '', stage = KZ.stageOf(S.cLeaves), pic = KZ.picById(KZ.nextZid(S).id);
     var next = KZ.nextRankAt(S.total), need = KZ.GROW[3] - S.cLeaves;
     setText(el('home-rank'), who + ' かんむり：' + KZ.rankOf(S.total));
     setText(el('home-leaves'), 'はっぱ ' + S.total + 'まい' + (next !== null ? '（つぎの かんむりまで あと ' + (next - S.total) + 'まい）' : '（いちばん うえ！）'));
     setText(el('home-stage'), KZ.STAGE_NAME[stage] + (stage === 3 ? '' : '（せいちゅうまで あと ' + need + 'まい）'));
     setText(el('home-creature'), stage >= 2 ? pic.name + ' に なるかな？' : 'なにに なるかな？');
     KZ.paintStage(el('home-egg'), stage, pic.id);
-    setText(el('home-zukan-count'), 'ずかん ' + S.zukan.length + 'ひき');
+    setText(el('home-zukan-count'), 'ずかん ' + zTotal() + 'ひき');
     setText(el('lv-sug-1'), S.lv[1].rounds ? S.lv[1].ok + '／' + S.lv[1].q + ' せいかい' : '');
     setText(el('lv-sug-2'), S.lv[2].rounds ? S.lv[2].ok + '／' + S.lv[2].q + ' せいかい' : '');
     setText(el('lv-sug-3'), S.lv[3].rounds ? S.lv[3].ok + '／' + S.lv[3].q + ' せいかい' : '');
@@ -248,6 +248,7 @@
     stat.rounds++; stat.q += G.qs.length; stat.ok += G.ok;
     events = KZ.addLeaves(S, G.leaves);
     KZ.saveState(S);
+    for (i = 0; i < events.length; i++) { if (events[i].kind === 'adult') { zlSync(); break; } }   /* うまれた ときに その虫を 送る（届かなければ 次に 開いた とき） */
     for (i = 0; i < G.qs.length; i++) { stars += (i < G.firstOk) ? '★' : (i < G.ok ? '☆' : '・'); }
     setText(el('res-title'), G.ok === G.qs.length ? 'ぜんぶ せいかい！' : 'おつかれさま！');
     setText(el('res-score'), G.qs.length + 'もんちゅう ' + G.ok + 'もん せいかい');
@@ -263,7 +264,7 @@
     if (lines.length > 0) { KZ.snd.play('grow', G.ok === G.qs.length ? 1.5 : 1.1); }
     if (lines.length === 0) { lines.push(KZ.STAGE_NAME[KZ.stageOf(S.cLeaves)] + ' が そだっているよ（せいちゅうまで あと ' + (KZ.GROW[3] - S.cLeaves) + 'まい）'); }
     setText(el('res-events'), lines.join(' ／ '));
-    lastRes = adultId ? { stage: 3, id: adultId } : { stage: KZ.stageOf(S.cLeaves), id: KZ.ZUKAN[S.cIndex % KZ.ZUKAN.length].id };
+    lastRes = adultId ? { stage: 3, id: adultId } : { stage: KZ.stageOf(S.cLeaves), id: KZ.nextZid(S).id };
     KZ.paintStage(el('res-egg'), lastRes.stage, lastRes.id);
     /* つぎの レベルの おすすめ（4／5 以上 で ひとつ 上を すすめる） */
     if (G.level < 3 && G.firstOk >= Math.ceil(G.qs.length * 0.8)) {
@@ -277,14 +278,14 @@
   /* ずかん＝1ページ 10ぴき（よこおき 1画面に おさめる）。まえ・つぎ で めくる */
   var Z = { page: 0, per: 10, all: false };   /* all＝おとなのひと の「ぜんぶ みる」（きろくは 変えない） */
   function renderZukan() {
-    var box = el('zukan-list'), i, pic, card, c, got, cv, pages = Math.ceil(KZ.ZUKAN.length / Z.per), from, to;
+    var all = KZ.zukanAll(), box = el('zukan-list'), i, pic, card, got, cv, pages = Math.ceil(all.length / Z.per), from, to;
     if (Z.page < 0) { Z.page = 0; }
     if (Z.page > pages - 1) { Z.page = pages - 1; }
-    from = Z.page * Z.per; to = Math.min(KZ.ZUKAN.length, from + Z.per);
+    from = Z.page * Z.per; to = Math.min(all.length, from + Z.per);
     box.innerHTML = '';
     for (i = from; i < to; i++) {
-      pic = KZ.ZUKAN[i];
-      got = 0; for (c = 0; c < S.zukan.length; c++) { if (S.zukan[c] === pic.id) { got++; } }
+      pic = all[i];
+      got = zGot(pic.id);
       if (Z.all && !got) { got = 1; }
       card =doc.createElement('div'); card.className = 'zcard' + (got ? '' : ' none');
       cv = doc.createElement('canvas'); cv.className = 'zcv'; card.appendChild(cv);
@@ -292,10 +293,39 @@
       box.appendChild(card);
       if (got) { KZ.paintStage(cv, 3, pic.id); } else { KZ.paintStage(cv, 0, pic.id); }
     }
-    for (i = 0, got = 0; i < KZ.ZUKAN.length; i++) { if (S.zukan.indexOf(KZ.ZUKAN[i].id) >= 0) { got++; } }
-    setText(el('zukan-page'), (Z.page + 1) + ' ／ ' + pages + ' ページ（' + (Z.all ? 'ぜんぶ みる' : got + '／' + KZ.ZUKAN.length + ' しゅるい') + '）');
+    setText(el('zukan-page'), (Z.page + 1) + ' ／ ' + pages + ' ページ（' + (Z.all ? 'ぜんぶ みる' : zCount() + '／' + all.length + ' しゅるい') + '）');
     el('zukan-prev').style.visibility = Z.page > 0 ? 'visible' : 'hidden';
     el('zukan-next').style.visibility = Z.page < pages - 1 ? 'visible' : 'hidden';
+  }
+  /* ずかんで 色に なるか（v10・ずかんの つながり）＝自分で 見つけた（回数）か、ほかの アプリで 見つけた 控え（1） */
+  function zGot(id) {
+    var c, n = 0;
+    for (c = 0; c < S.zukan.length; c++) { if (S.zukan[c] === id) { n++; } }
+    try { if (!n && global.ZL && global.ZL.has(S.zl, id)) { n = 1; } } catch (e) { /* なくても 自分の 分で */ }
+    return n;
+  }
+  /* そろった しゅるい（54の 中） */
+  function zCount() { var i, n = 0, a = KZ.zukanAll(); for (i = 0; i < a.length; i++) { if (zGot(a[i].id)) { n++; } } return n; }
+  /* はじめの がめんの「ずかん N ひき」＝自分の 回数（2しゅうめも 数える）＋ほかの アプリだけで 見つけた 虫（へらない） */
+  function zTotal() {
+    var i, n = S.zukan.length, a = KZ.zukanAll();
+    for (i = 0; i < a.length; i++) { if (S.zukan.indexOf(a[i].id) < 0 && zGot(a[i].id)) { n++; } }
+    return n;
+  }
+  /* ずかんの つながり（zlink.js・6本 共通）＝自分で 見つけた 虫を 送り、ほかの アプリの 虫を 控え（S.zl）に 受け取る。
+     つながない 端末（パソコン など）では 何も 送らない。失敗しても 止まらない */
+  function zlSync() {
+    try {
+      if (!global.ZL) { return; }
+      global.ZL.sync({ app: KZ.ZL_APP, mine: S.zukan || [], copy: S.zl || null, on: S.zlOn === true,
+        ua: global.navigator ? global.navigator.userAgent : '',
+        save: function (c) { S.zl = c; KZ.saveState(S); },
+        done: function () {
+          try {
+            if (screen === 'grown') { grownVer(); } else if (screen === 'zukan') { renderZukan(); } else if (screen === 'home') { renderHome(); }
+          } catch (e1) { /* 描き直せなくても あそべる */ }
+        } });
+    } catch (e) { /* なくても あそべる */ }
   }
   /* 1画面の検査（tools/fit_check.html）が ずかんを ぜんぶ そろえた姿を 測るための 入口（きろくは 書きかえない） */
   KZ.uiState = function () { return S; };
@@ -317,15 +347,22 @@
     el('grown-name').value = S.name || '';
     el('grown-per').value = String(S.perRound);
     el('grown-snd').value = (S.sound === false) ? 'off' : 'on';
+    el('grown-zl').value = (S.zlOn === true) ? 'on' : 'auto';
     for (i = 1; i <= 3; i++) {
       rows += '<tr><td>' + KZ.LEVELS[i].name + '</td><td>' + S.lv[i].rounds + '</td><td>' + S.lv[i].q + '</td><td>' + S.lv[i].ok + '</td></tr>';
     }
     t.innerHTML = '<tr><th>レベル</th><th>まわり</th><th>もんだい</th><th>せいかい</th></tr>' + rows;
-    setText(el('grown-ver'), 'はんすう ' + KZ.APP_VERSION + '・はっぱ ' + S.total + '・ずかん ' + S.zukan.length);
+    grownVer();
     el('reset-2').style.display = 'none';
   }
+  /* 版の 行と ずかんの つながりの 行（つながりの 返事で ここだけ 書き直す＝入力中の 欄は さわらない）。
+     つながりの 行は 見出しの「つなぐ」の 下＝版の 行に 足すと 3行に なり 1画面を はみ出す（v10 実測 677px） */
+  function grownVer() {
+    setText(el('grown-ver'), 'はんすう ' + KZ.APP_VERSION + '・はっぱ ' + S.total + '・ずかん ' + S.zukan.length + '（' + zCount() + '／' + KZ.zukanAll().length + '）');
+    setText(el('grown-zl-stat'), 'ずかんの つながり ' + (global.ZL ? global.ZL.stat : 'なし'));
+  }
   var holdTimer = null;
-  function holdStart() { holdTimer = global.setTimeout(function () { holdTimer = null; renderGrown(); show('grown'); }, 1200); }
+  function holdStart() { holdTimer = global.setTimeout(function () { holdTimer = null; renderGrown(); show('grown'); zlSync(); }, 1200); }
   function holdEnd() { if (holdTimer) { global.clearTimeout(holdTimer); holdTimer = null; } }
 
   /* ================= 版の 取りなおし（おかえりクエスト・オセロと同型） ================= */
@@ -408,12 +445,19 @@
       S.sound = el('grown-snd').value !== 'off';
       KZ.snd.on = S.sound;
       if (!S.sound && KZ.snd.keep) { try { KZ.snd.keep.pause(); } catch (ep) { /* つぎの タッチで もどる */ } }
+      S.zlOn = el('grown-zl').value === 'on';
       KZ.saveState(S); renderHome(); show('home');
     });
+    /* ずかんを ほかの アプリと つなぐ＝変えたら すぐ 保存して つなぎ直す（じどう＝息子の iPad だけ・この端末も＝この 端末でも 送る） */
+    el('grown-zl').addEventListener('change', function () {
+      S.zlOn = el('grown-zl').value === 'on';
+      KZ.saveState(S); zlSync(); grownVer();
+    }, false);
     on('reset-1', function () { el('reset-2').style.display = 'inline-block'; });
     on('reset-2', function () {
-      var keep = { name: S.name, perRound: S.perRound, sound: S.sound };
+      var keep = { name: S.name, perRound: S.perRound, sound: S.sound, zlOn: S.zlOn };
       S = KZ.freshState(); S.name = keep.name; S.perRound = keep.perRound; S.sound = keep.sound;
+      if (keep.zlOn === true) { S.zlOn = true; }   /* ずかんの つながりの 設定は 子の きろくでは ない＝のこす */
       KZ.saveState(S); renderGrown(); setText(el('grown-ver'), 'きろくを けしました');
     });
     global.addEventListener('resize', function () {
@@ -447,6 +491,7 @@
     watchCache();
     renderHome();
     show('home');
+    zlSync();   /* ずかんの つながり＝開いた とき 1回（つながない 端末では 何も しない） */
     for (i = 0; i < 1; i++) { /* 何もしない（lint 用の空ループを避けるための形） */ }
   }
 

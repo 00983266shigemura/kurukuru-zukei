@@ -53,9 +53,11 @@ document.getElementById('f').onload = function () {
     if (meas('zukan')) { stop(); }
     el('zukan-back').click();
     /* おとなのひと の「ずかんの絵を全部見る」＝きろくを 変えずに ぜんぶの ページに 名前が 出る・もどると ふつうの ずかんに もどる */
+    /* ずかんの 並び＝54（44種＋そのほか 10・v10）。zukanAll が 無い 版は 今までの ZUKAN */
+    var ZA = w.KZ.zukanAll ? w.KZ.zukanAll() : w.KZ.ZUKAN;
     var US0 = w.KZ.uiState(), before = US0.zukan.join(','), ap, qn;
     el('grown-zukan-all').click();
-    for (ap = 1; ap <= Math.ceil(w.KZ.ZUKAN.length / 10); ap++) {
+    for (ap = 1; ap <= Math.ceil(ZA.length / 10); ap++) {
       if (meas('zukanall' + ap)) { stop(); }
       qn = (el('zukan-list').textContent.match(/？？？/g) || []).length;
       if (qn > 0) { fails.push('zukanall' + ap + ' ？？？=' + qn); }
@@ -66,14 +68,15 @@ document.getElementById('f').onload = function () {
     if (US0.zukan.join(',') !== before) { fails.push('zukanall きろくが 変わった'); }
     el('zukan-btn').click();
     if ((el('zukan-list').textContent.match(/？？？/g) || []).length === 0) { fails.push('zukanall もどった後も ？？？ が 出ない'); }
-    put('ZUKANALL pages=' + (ap - 1) + ' きろく=' + (US0.zukan.join(',') === before ? '同じ' : '変わった'));
+    put('ZUKANALL pages=' + (ap - 1) + ' ひき=' + ZA.length + ' きろく=' + (US0.zukan.join(',') === before ? '同じ' : '変わった'));
+    if (w.KZ.zukanAll && ZA.length !== 54) { fails.push('ずかんの 並びが 54 でない（' + ZA.length + '）'); }
     el('zukan-back').click();
     /* ずかんを ぜんぶ そろえた姿（いちばん ながい なまえ・×2 も 出る）を ぜんぶの ページで 測る */
     var US = w.KZ.uiState(), zi, zp;
-    for (zi = 0; zi < w.KZ.ZUKAN.length; zi++) { US.zukan.push(w.KZ.ZUKAN[zi].id); }
-    US.zukan.push(w.KZ.ZUKAN[w.KZ.ZUKAN.length - 1].id);
+    for (zi = 0; zi < ZA.length; zi++) { US.zukan.push(ZA[zi].id); }
+    US.zukan.push(ZA[ZA.length - 1].id);
     el('zukan-btn').click();
-    for (zp = 1; zp <= Math.ceil(w.KZ.ZUKAN.length / 10); zp++) {
+    for (zp = 1; zp <= Math.ceil(ZA.length / 10); zp++) {
       if (meas('zukanfull' + zp)) { stop(); }
       el('zukan-next').click();
     }
@@ -81,6 +84,11 @@ document.getElementById('f').onload = function () {
     var ev = d.createEvent('MouseEvents'); ev.initEvent('mousedown', true, true); el('grown-btn').dispatchEvent(ev);
     w.setTimeout(function () {
       meas('grown');
+      /* ずかんの つながり の 行（v10）＝見出しの「つなぐ」の 下に 出て、切れない */
+      var zs = el('grown-zl-stat');
+      if (!zs || zs.textContent.indexOf('ずかんの つながり ') !== 0) { fails.push('grownzl つながりの 行が 出ない'); }
+      else if (zs.scrollWidth > zs.clientWidth) { fails.push('grownzl つながりの 行が 切れる ' + zs.scrollWidth + '>' + zs.clientWidth); }
+      put('ZLSTAT ' + (zs ? zs.textContent + ' はば=' + zs.scrollWidth + ' わく=' + zs.clientWidth : 'なし'));
       /* 音のためし を 押した あと（けっかの 文が 出た 姿）も 1画面に おさまるか */
       el('grown-snd-test').click();
       if (el('grown-snd-res').textContent.indexOf('おと: ') < 0) { fails.push('grownsnd 状態の文が 出ない'); }
