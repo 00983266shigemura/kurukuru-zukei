@@ -287,7 +287,9 @@
       pic = all[i];
       got = zGot(pic.id);
       if (Z.all && !got) { got = 1; }
-      card =doc.createElement('div'); card.className = 'zcard' + (got ? '' : ' none');
+      /* もっている 1ぴき＝ボタン（タップで おおきな え＋かいせつ）。まだの わくは ひらかない（K9＝予告で つらない） */
+      card = doc.createElement(got ? 'button' : 'div'); card.className = 'zcard' + (got ? '' : ' none');
+      if (got) { card.setAttribute('data-z', String(i)); card.onclick = openBig; }
       cv = doc.createElement('canvas'); cv.className = 'zcv'; card.appendChild(cv);
       card.appendChild(doc.createElement('div')).textContent = got ? pic.name + (got > 1 ? ' ×' + got : '') : '？？？';
       box.appendChild(card);
@@ -334,9 +336,29 @@
   KZ.uiRound = function () { return G; };
   KZ.uiTimeout = function () { onTimeout(); };
   KZ.uiPaintTimer = function (left) { TM.left = left; paintTimer(); };
+  /* ずかんの おおきな え＋かいせつ（しげ指示 12/9「押したら説明が出るように」）＝なまえ と かいせつ 3ぎょう。
+     かいせつは 共通の 部品（ZL.descOf＝6本 同じ文）。部品が 無い ときは なまえ だけ */
+  var BIG = { id: null };
+  function openBig() {
+    var pic = KZ.zukanAll()[parseInt(this.getAttribute('data-z'), 10)], tx = el('zb-text'), i, p, d = [];
+    if (!pic) { return; }
+    try { if (global.ZL && global.ZL.descOf) { d = global.ZL.descOf(pic.id); } } catch (e) { d = []; }
+    setText(el('zb-name'), pic.name);
+    tx.innerHTML = '';
+    for (i = 0; i < d.length; i++) { p = doc.createElement('p'); p.textContent = '・' + d[i]; tx.appendChild(p); }
+    el('zukan-big').style.display = 'block';   /* さきに 出す＝絵の 大きさを 画面で 決める ため */
+    BIG.id = pic.id; paintBig();
+  }
+  function paintBig() {
+    var cv = el('zb-cv'), id = BIG.id;
+    if (!id || el('zukan-big').style.display !== 'block') { return; }
+    try { cv.style.width = '300px'; cv.style.height = '300px'; KZ.paintStage(cv, 3, id); } catch (e) { /* 絵が かけなくても 文は 出す */ }
+  }
+  function closeBig() { el('zukan-big').style.display = 'none'; BIG.id = null; }
   /* 絵が 読めたら、いま 見えている 画面を 描き直す */
   var lastRes = null;
   KZ.onImgReady = function () {
+    paintBig();   /* 大きな 絵が 出ている ときも 描き直す */
     if (screen === 'zukan') { renderZukan(); }
     else if (screen === 'result' && lastRes) { KZ.paintStage(el('res-egg'), lastRes.stage, lastRes.id); }
   };
@@ -416,7 +438,9 @@
     on('zukan-next', function () { Z.page++; renderZukan(); });
     on('grown-zukan-all', function () { Z.page = 0; Z.all = true; renderZukan(); show('zukan'); });   /* おとなのひと＝絵の見え方を 確かめる（きろくは 変えない） */
     KZ.preloadZukan();
-    on('zukan-back', function () { Z.all = false; renderHome(); show('home'); });
+    on('zukan-back', function () { closeBig(); Z.all = false; renderHome(); show('home'); });
+    on('zb-close', closeBig);
+    el('zukan-big').onclick = function (ev) { if ((ev.target || ev.srcElement) === el('zukan-big')) { closeBig(); } };   /* まわりの くらい ところを タップ＝とじる */
     on('play-back', function () { stopAnim(); renderHome(); show('home'); });
     on('next-btn', onNext);
     on('hint-btn', onHint);

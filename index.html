@@ -137,6 +137,19 @@
   .zcard div{height:2.6em; line-height:1.3; overflow:hidden;}
   .zcard.none{color:var(--nashi); background:var(--locked);}
   .zcard.none canvas{opacity:0.25;}
+  /* ずかんの おおきな え＋かいせつ（しげ指示 12/9「押したら説明が出るように」・きいて まる v21 と 同じ 形）＝1がめんに おさまる（左に え・右に なまえと 3ぎょう） */
+  button.zcard{min-height:0; color:var(--ink); font-weight:normal; line-height:inherit;}
+  .zbig{position:fixed; left:0; top:0; right:0; bottom:0; background:rgba(0,0,0,0.45); z-index:40;}
+  .zbig-in{position:absolute; left:4%; right:4%; top:5%; bottom:5%; background:var(--card); border:3px solid var(--line); border-radius:20px; padding:16px; overflow:hidden;}
+  .zbig-pic{float:left; width:47%; height:100%; text-align:center;}
+  .zbig-pic canvas{display:block; margin:10px auto 0; -webkit-animation:zbpop 0.25s ease-out 1; animation:zbpop 0.25s ease-out 1;}
+  @-webkit-keyframes zbpop{0%{-webkit-transform:scale(0.55);}100%{-webkit-transform:scale(1);}}
+  @keyframes zbpop{0%{transform:scale(0.55);}100%{transform:scale(1);}}
+  .zbig-txt{float:right; width:50%; height:100%; position:relative;}
+  .zb-name{font-size:1rem; font-weight:bold; line-height:1.3; margin:6px 0 14px; padding:2px 0 2px 12px; border-left:8px solid var(--mizu); color:var(--ink); word-break:break-all;}
+  .zb-text{font-size:0.92rem; line-height:1.65; color:var(--ink);}
+  .zb-text p{margin:0 0 12px; padding-left:1em; text-indent:-1em;}
+  #zb-close{position:absolute; right:0; bottom:0; padding:10px 36px;}
 
   /* おとなのひと */
   .grown{background:var(--card); border:2px solid var(--line); border-radius:16px; padding:14px; font-size:0.75rem;}
@@ -280,6 +293,13 @@ window.onerror = function (msg, src, line, col) {
   <p class="note">はっぱを 24まい あつめると、1ぴき うまれるよ。</p>
   <div class="znav"><button id="zukan-prev" class="sub small">← まえ</button><span id="zukan-page" class="zpage"></span><button id="zukan-next" class="sub small">つぎ →</button></div>
   <div id="zukan-list" class="zlist"></div>
+  <!-- ずかんの おおきな え＋かいせつ（しげ指示 12/9）＝もっている 1ぴきを タップで ひらく・とじる か まわりを タップで もどる -->
+  <div id="zukan-big" class="zbig" style="display:none">
+    <div id="zb-box" class="zbig-in">
+      <div class="zbig-pic"><canvas id="zb-cv"></canvas></div>
+      <div class="zbig-txt"><div id="zb-name" class="zb-name"></div><div id="zb-text" class="zb-text"></div><button id="zb-close">とじる</button></div>
+    </div>
+  </div>
 </div>
 
 <!-- ===== おとなのひと ===== -->
@@ -324,7 +344,7 @@ window.onerror = function (msg, src, line, col) {
 (function (global) {
   'use strict';
   var Z = global.ZL = {};
-  Z.VERSION = 2;
+  Z.VERSION = 3;
   Z.URL = 'https://script.google.com/macros/s/AKfycbyUavPjfGbsZUjDVUs_3mlpGaVlXn9FOWO_3sJg2-ZfXu6bgM7JLF3AWRI7DlnXlDXjrw/exec';
   Z.NS = 'main';
   Z.TIMEOUT = 20000;
@@ -354,6 +374,65 @@ window.onerror = function (msg, src, line, col) {
     'ダイコクコガネ', 'スカラベ', 'オオゾウムシ', 'ミズスマシ',
     'かぶとむし', 'エレファスゾウカブト', 'さかな', 'かたつむり', 'てんとうむし', 'ことり', 'いもむし', 'かえる', 'ちょう', 'ぞう'];
   Z.nameOf = function (id) { var i = idx(Z.ALLOW, id); return i >= 0 ? Z.NAMES[i] : ''; };
+  /* かいせつ（ずかんの 1ぴきを おしたときに 出す 3ぎょう＝みため・おもしろい こと・すむ ところ。子の 画面＝ひらがな・カタカナだけ）。並びは Z.ALLOW と 同じ。
+     44種は きいて まる の かいせつ（v21）と 同じ文。そのほか10は 版3で 足した（かぶとむし・エレファスは おかえり の 1ぎょうが 元） */
+  Z.DESC = [
+    ['せかいで いちばん からだの ながい カブトムシ。', 'あたまと むねの 2ほんの つので、あいてを はさむよ。', 'みなみアメリカの もりに すんでいるよ。'],
+    ['つのが 3ぼん ある、アジアで いちばん おおきな カブトムシ。', 'くろい からだは、ひかりで みどりいろに ひかるよ。', 'インドネシアや マレーシアの もりに すんでいるよ。'],
+    ['コーカサスオオカブトに にている、3ぼん づのの カブトムシ。', 'むねの 2ほんの つのが、まえに ぐっと のびるよ。', 'アジアの みなみの もりに すんでいるよ。'],
+    ['うみの かみさま ネプチューンの なまえの カブトムシ。', 'ながい つのの よこに、みじかい つのが 2ほん あるよ。', 'みなみアメリカの やまの もりに すんでいるよ。'],
+    ['むねの つのの したに、ちゃいろの けが はえているよ。', 'なかなか みつからない、めずらしい カブトムシ。', 'ボリビアの やまの もりに すんでいるよ。'],
+    ['しろっぽい はねに、くろい てんてんが ある カブトムシ。', 'ヘラクレスオオカブトの なかまだよ。', 'アメリカの やまに すんでいるよ。'],
+    ['つのが 5ほん ある カブトムシ。', 'あたまに 1ぽん、むねに 4ほんの つのが あるよ。', 'アジアの みなみの やまに すんでいるよ。'],
+    ['からだが ぶあつくて、ぞうの ように どっしり。', 'せかいで いちばん おもい カブトムシの なかまだよ。', 'みなみアメリカの もりに すんでいるよ。'],
+    ['あかちゃいろに ひかる からだの カブトムシ。', 'ながい つのが、まえに ぐんと のびているよ。', 'アフリカの もりに すんでいるよ。'],
+    ['サイの ように、あたまに みじかい つのが 1ぽん。', 'ヤシの きを たべる ことも あるよ。', 'アジアの みなみや、おきなわに すんでいるよ。'],
+    ['あごに ギザギザが あって、のこぎり みたい。', 'なつの よる、きの しるに あつまるよ。', 'にほんの もりに すんでいるよ。'],
+    ['くろくて ふとい あごの、にんきの クワガタ。', 'じょうぶで、なんねんも いきる ことが あるよ。', 'にほんの もりに すんでいるよ。'],
+    ['あたまの うしろに、みみの ような でっぱりが あるよ。', 'からだに、きんいろの こまかい けが はえているよ。', 'にほんの すずしい やまに すんでいるよ。'],
+    ['にほんで いちばん よく みつかる クワガタ。', 'ちいさくて、きの すきまに かくれるのが じょうず。', 'にほんの もりや こうえんに すんでいるよ。'],
+    ['からだが ひらたい クワガタ。', 'あごで はさむ ちからが とても つよいよ。', 'にほんや アジアの もりに すんでいるよ。'],
+    ['あしの つけねの ほうが あかい クワガタ。', 'すずしい ところが すきだよ。', 'にほんの やまに すんでいるよ。'],
+    ['めすの はねには、たての すじが あるよ。', 'コクワガタに よく にている、ちいさな クワガタ。', 'にほんの もりに すんでいるよ。'],
+    ['せかいで いちばん ながい クワガタ。', 'キリンの くびの ように、あごが ながーく のびるよ。', 'アジアの みなみの もりに すんでいるよ。'],
+    ['にじの ように、いろいろな いろに ひかる クワガタ。', 'みる むきで、いろが かわって みえるよ。', 'オーストラリアなどの もりに すんでいるよ。'],
+    ['くろく ぴかぴかに ひかる クワガタ。', 'かがみの ように つやつや しているよ。', 'アフリカの もりに すんでいるよ。'],
+    ['せかいで いちばん おおきな ヒラタクワガタ。', 'ながい あごで、ぐっと はさむよ。', 'フィリピンの パラワンという しまに すんでいるよ。'],
+    ['からだが ひろくて、どっしりした ヒラタクワガタ。', 'ふとい あごで、つよく はさむよ。', 'インドネシアの スマトラという しまに すんでいるよ。'],
+    ['きんいろに ひかる はねの クワガタ。', 'たからものの ように きらきら しているよ。', 'アジアの みなみの しまに すんでいるよ。'],
+    ['ほそい からだに、とても ながい あごの クワガタ。', 'あごは、からだと おなじくらい ながいよ。', 'インドネシアの スマトラという しまに すんでいるよ。'],
+    ['せなかの もようが、おめんの かおに みえるよ。', 'オレンジいろに くろい もようの クワガタ。', 'アフリカの もりに すんでいるよ。'],
+    ['あごの さきが、ふたつに わかれている クワガタ。', 'とても ながい あごを もつ、おおきな クワガタだよ。', 'アジアの みなみの しまに すんでいるよ。'],
+    ['あごが まるく まがって、あいだが ひろい クワガタ。', 'オオクワガタの なかまだよ。', 'アジアの やまの もりに すんでいるよ。'],
+    ['シカの つのの ような あごの クワガタ。', 'ヨーロッパで いちばん おおきな クワガタだよ。', 'ヨーロッパの もりに すんでいるよ。'],
+    ['オレンジいろの はねに、くろい ふちの クワガタ。', 'からだが つやつや ひかっているよ。', 'アジアの みなみの しまに すんでいるよ。'],
+    ['むねに しろと くろの しまもようが あるよ。', 'せかいで いちばん おもい むしの なかまだよ。', 'アフリカの もりに すんでいるよ。'],
+    ['まえあしが とても ながい コガネムシ。', 'おきなわの ヤンバルテナガコガネは、みんなで まもっているよ。', 'アジアの もりに すんでいるよ。'],
+    ['みどりや ちゃいろに ひかる コガネムシの なかま。', 'はねを とじた まま、ぶーんと とべるよ。', 'にほんの もりや こうえんに すんでいるよ。'],
+    ['にじいろに きらきら ひかる むし。', 'むかしの ひとは、はねを かざりに つかったよ。', 'にほんの もりに すんでいるよ。'],
+    ['みずの なかで くらす こうちゅう。', 'うしろあしを ボートの オールの ように うごかして およぐよ。', 'にほんの いけや たんぼに すんでいるよ。'],
+    ['よるに、おしりが ぴかぴか ひかるよ。', 'こどもの ときは、みずの なかで くらすよ。', 'にほんの きれいな かわに すんでいるよ。'],
+    ['くろい からだに、しろい てんてんが あるよ。', 'しょっかくが、からだより ながいよ。', 'にほんの もりや はたけに すんでいるよ。'],
+    ['そらいろの からだに、くろい てんてんが あるよ。', 'かれた きに あつまる、きれいな カミキリムシ。', 'にほんの やまの もりに すんでいるよ。'],
+    ['はねが くっついていて、とばない こうちゅう。', 'はやい あしで はしって、ミミズなどを たべるよ。', 'にほんの もりに すんでいるよ。'],
+    ['あかや みどりの もようが きれいな こうちゅう。', 'ひとの まえを とんでは とまるので、みちおしえとも よばれるよ。', 'にほんの やまみちに すんでいるよ。'],
+    ['みどりいろに ひかる、まるい こうちゅう。', 'どうぶつの ふんを たべて、もりを きれいに するよ。', 'にほんの もりに すんでいるよ。'],
+    ['あたまに、おおきな つのが 1ぽん あるよ。', 'ふんの したに あなを ほって、ふんの だんごを つくるよ。', 'にほんの まきばに すんでいるよ。'],
+    ['ふんを まるい だんごに して、ころがして はこぶよ。', 'むかしの エジプトでは、おひさまの しるしだったよ。', 'アフリカや ヨーロッパの みなみに すんでいるよ。'],
+    ['くちの さきが、ぞうの はなの ように ながいよ。', 'にほんで いちばん おおきな ゾウムシだよ。', 'にほんの もりに すんでいるよ。'],
+    ['みずの うえを、くるくる まわって およぐよ。', 'めが うえと したに わかれていて、4つ ある ように みえるよ。', 'にほんの いけや かわに すんでいるよ。'],
+    ['にほんの もりの おうさま。', 'つのの さきが ふたつに わかれるよ。', 'にほんの もりに すんでいるよ。'],
+    ['せかいで いちばん おもい カブトムシの なかま。', 'からだに きんいろの けが はえているよ。', 'メキシコや みなみアメリカの もりに すんでいるよ。'],
+    ['みずの なかで くらす いきもの。', 'えらで いきを して、ひれで およぐよ。', 'うみや かわや いけに すんでいるよ。'],
+    ['せなかに うずまきの からを せおっているよ。', 'あたまの つのの さきに めが あるよ。', 'あめの ひの はっぱの うえで よく みつかるよ。'],
+    ['まるい せなかに てんてんの もようが ある こうちゅう。', 'アブラムシを たべて、やさいや はなを まもるよ。', 'のはらや にわに すんでいるよ。'],
+    ['はねで そらを とぶ ちいさな とり。', 'くちばしで たねや むしを たべるよ。', 'きの えだに すを つくるよ。'],
+    ['ちょうや がの こども。', 'はっぱを たくさん たべて おおきく なるよ。', 'さなぎに なって、やがて はねが はえるよ。'],
+    ['ぴょんと とおくまで とべる いきもの。', 'こどもの ときは おたまじゃくしで、みずの なかで くらすよ。', 'たんぼや いけの ちかくに すんでいるよ。'],
+    ['きれいな はねで ひらひら とぶ むし。', 'ながい くちで はなの みつを すうよ。', 'こどもの ときは いもむしだよ。'],
+    ['はなが ながい、りくで いちばん おおきな どうぶつ。', 'はなで みずを すったり、ものを つかんだり するよ。', 'アフリカや アジアに すんでいるよ。']];
+  /* かいせつを 返す（写しを 返す＝アプリが 書きかえても 正本は 変わらない）。無い 記号は 空 */
+  Z.descOf = function (id) { var i = idx(Z.ALLOW, id); return i >= 0 ? Z.DESC[i].slice(0) : []; };
   /* おかえりクエスト の 旧い 記号 → 共通の 記号（記録は 書きかえず、読むときに 当てる） */
   Z.OLD = { okaeri: { kabuto: 'kabutomushi', nokogiri: 'nokogiri_kuwagata', miyama: 'miyama_kuwagata', ookuwa: 'ookuwagata',
     kokuwa: 'kokuwagata', hirata: 'hirata_kuwagata', nijiiro: 'nijiiro_kuwagata', hercules: 'herakuresu_ookabuto',
@@ -508,6 +587,10 @@ window.onerror = function (msg, src, line, col) {
       ok(c.ids.join(',') === 'sakana', 'ZL 許可表に 無い 記号は 受け取らない');
       ok(Z.union(['sakana'], { gen: 0, ids: ['sakana', 'kanabun'] }).length === 2, 'ZL 全体＝自分の 分と 控えを あわせる');
       ok(Z.NAMES.length === 54 && Z.nameOf('zou') === 'ぞう' && Z.nameOf('herakuresu_ookabuto') === 'ヘラクレスオオカブト' && Z.nameOf('zz') === '', 'ZL なまえは 54（並びは 許可表と 同じ）');
+      n = 0; for (t = 0; t < Z.DESC.length; t++) { if (Z.DESC[t].length === 3 && Z.DESC[t][0] && Z.DESC[t][1] && Z.DESC[t][2]) { n++; } }
+      ok(Z.DESC.length === 54 && n === 54, 'ZL かいせつは 54ひき 全部に 3ぎょう（' + Z.DESC.length + '・' + n + '）');
+      r = Z.descOf('zou'); r[0] = 'x';
+      ok(Z.descOf('zou')[0] === Z.DESC[53][0] && Z.DESC[53][0] !== 'x' && Z.descOf('zz').length === 0 && Z.descOf('herakuresu_ookabuto')[0] === Z.DESC[0][0], 'ZL かいせつの 引き方（写しを 返す・無い 記号は 空）');
       ok(Z.got('okaeri', ['kabuto'], null, 'kabutomushi') && Z.got('kiite', [], { gen: 0, ids: ['kanabun'] }, 'kanabun') && !Z.got('kiite', [], null, 'kanabun'), 'ZL 全体で 持っているか（旧い 記号も 当てる）');
       ok(Z.left('kiite', Z.MAIN, { gen: 0, ids: ['sakana'] }).length === 9, 'ZL 全体で まだの 虫');
       r = Z.nextId('kiite', ['a_x', 'kanabun', 'sakana'], 0, [], { gen: 0, ids: ['kanabun'] });
@@ -569,7 +652,7 @@ window.onerror = function (msg, src, line, col) {
 
   var KZ = {};
   /* このファイルを直したら この数字を +1 する。version.txt にも同じ数字を書く（build_app.py が照合する） */
-  KZ.APP_VERSION = 10;
+  KZ.APP_VERSION = 11;
   KZ.SCHEMA = 1;          /* 端末内保存の形。変えると古い記録は捨てて作り直す */
   KZ.STORE_KEY = 'kurukuru_zukei_v1';
   /* ずかんの つながり（zlink.js・6本 共通）での アプリ名。控え（S.zl）と つなぐ設定（S.zlOn）は 上の きろくの 中に 置く（K29） */
@@ -2391,7 +2474,9 @@ window.onerror = function (msg, src, line, col) {
       pic = all[i];
       got = zGot(pic.id);
       if (Z.all && !got) { got = 1; }
-      card =doc.createElement('div'); card.className = 'zcard' + (got ? '' : ' none');
+      /* もっている 1ぴき＝ボタン（タップで おおきな え＋かいせつ）。まだの わくは ひらかない（K9＝予告で つらない） */
+      card = doc.createElement(got ? 'button' : 'div'); card.className = 'zcard' + (got ? '' : ' none');
+      if (got) { card.setAttribute('data-z', String(i)); card.onclick = openBig; }
       cv = doc.createElement('canvas'); cv.className = 'zcv'; card.appendChild(cv);
       card.appendChild(doc.createElement('div')).textContent = got ? pic.name + (got > 1 ? ' ×' + got : '') : '？？？';
       box.appendChild(card);
@@ -2438,9 +2523,29 @@ window.onerror = function (msg, src, line, col) {
   KZ.uiRound = function () { return G; };
   KZ.uiTimeout = function () { onTimeout(); };
   KZ.uiPaintTimer = function (left) { TM.left = left; paintTimer(); };
+  /* ずかんの おおきな え＋かいせつ（しげ指示 12/9「押したら説明が出るように」）＝なまえ と かいせつ 3ぎょう。
+     かいせつは 共通の 部品（ZL.descOf＝6本 同じ文）。部品が 無い ときは なまえ だけ */
+  var BIG = { id: null };
+  function openBig() {
+    var pic = KZ.zukanAll()[parseInt(this.getAttribute('data-z'), 10)], tx = el('zb-text'), i, p, d = [];
+    if (!pic) { return; }
+    try { if (global.ZL && global.ZL.descOf) { d = global.ZL.descOf(pic.id); } } catch (e) { d = []; }
+    setText(el('zb-name'), pic.name);
+    tx.innerHTML = '';
+    for (i = 0; i < d.length; i++) { p = doc.createElement('p'); p.textContent = '・' + d[i]; tx.appendChild(p); }
+    el('zukan-big').style.display = 'block';   /* さきに 出す＝絵の 大きさを 画面で 決める ため */
+    BIG.id = pic.id; paintBig();
+  }
+  function paintBig() {
+    var cv = el('zb-cv'), id = BIG.id;
+    if (!id || el('zukan-big').style.display !== 'block') { return; }
+    try { cv.style.width = '300px'; cv.style.height = '300px'; KZ.paintStage(cv, 3, id); } catch (e) { /* 絵が かけなくても 文は 出す */ }
+  }
+  function closeBig() { el('zukan-big').style.display = 'none'; BIG.id = null; }
   /* 絵が 読めたら、いま 見えている 画面を 描き直す */
   var lastRes = null;
   KZ.onImgReady = function () {
+    paintBig();   /* 大きな 絵が 出ている ときも 描き直す */
     if (screen === 'zukan') { renderZukan(); }
     else if (screen === 'result' && lastRes) { KZ.paintStage(el('res-egg'), lastRes.stage, lastRes.id); }
   };
@@ -2520,7 +2625,9 @@ window.onerror = function (msg, src, line, col) {
     on('zukan-next', function () { Z.page++; renderZukan(); });
     on('grown-zukan-all', function () { Z.page = 0; Z.all = true; renderZukan(); show('zukan'); });   /* おとなのひと＝絵の見え方を 確かめる（きろくは 変えない） */
     KZ.preloadZukan();
-    on('zukan-back', function () { Z.all = false; renderHome(); show('home'); });
+    on('zukan-back', function () { closeBig(); Z.all = false; renderHome(); show('home'); });
+    on('zb-close', closeBig);
+    el('zukan-big').onclick = function (ev) { if ((ev.target || ev.srcElement) === el('zukan-big')) { closeBig(); } };   /* まわりの くらい ところを タップ＝とじる */
     on('play-back', function () { stopAnim(); renderHome(); show('home'); });
     on('next-btn', onNext);
     on('hint-btn', onHint);

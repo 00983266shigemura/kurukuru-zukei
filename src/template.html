@@ -137,6 +137,19 @@
   .zcard div{height:2.6em; line-height:1.3; overflow:hidden;}
   .zcard.none{color:var(--nashi); background:var(--locked);}
   .zcard.none canvas{opacity:0.25;}
+  /* ずかんの おおきな え＋かいせつ（しげ指示 12/9「押したら説明が出るように」・きいて まる v21 と 同じ 形）＝1がめんに おさまる（左に え・右に なまえと 3ぎょう） */
+  button.zcard{min-height:0; color:var(--ink); font-weight:normal; line-height:inherit;}
+  .zbig{position:fixed; left:0; top:0; right:0; bottom:0; background:rgba(0,0,0,0.45); z-index:40;}
+  .zbig-in{position:absolute; left:4%; right:4%; top:5%; bottom:5%; background:var(--card); border:3px solid var(--line); border-radius:20px; padding:16px; overflow:hidden;}
+  .zbig-pic{float:left; width:47%; height:100%; text-align:center;}
+  .zbig-pic canvas{display:block; margin:10px auto 0; -webkit-animation:zbpop 0.25s ease-out 1; animation:zbpop 0.25s ease-out 1;}
+  @-webkit-keyframes zbpop{0%{-webkit-transform:scale(0.55);}100%{-webkit-transform:scale(1);}}
+  @keyframes zbpop{0%{transform:scale(0.55);}100%{transform:scale(1);}}
+  .zbig-txt{float:right; width:50%; height:100%; position:relative;}
+  .zb-name{font-size:1rem; font-weight:bold; line-height:1.3; margin:6px 0 14px; padding:2px 0 2px 12px; border-left:8px solid var(--mizu); color:var(--ink); word-break:break-all;}
+  .zb-text{font-size:0.92rem; line-height:1.65; color:var(--ink);}
+  .zb-text p{margin:0 0 12px; padding-left:1em; text-indent:-1em;}
+  #zb-close{position:absolute; right:0; bottom:0; padding:10px 36px;}
 
   /* おとなのひと */
   .grown{background:var(--card); border:2px solid var(--line); border-radius:16px; padding:14px; font-size:0.75rem;}
@@ -280,6 +293,13 @@ window.onerror = function (msg, src, line, col) {
   <p class="note">はっぱを 24まい あつめると、1ぴき うまれるよ。</p>
   <div class="znav"><button id="zukan-prev" class="sub small">← まえ</button><span id="zukan-page" class="zpage"></span><button id="zukan-next" class="sub small">つぎ →</button></div>
   <div id="zukan-list" class="zlist"></div>
+  <!-- ずかんの おおきな え＋かいせつ（しげ指示 12/9）＝もっている 1ぴきを タップで ひらく・とじる か まわりを タップで もどる -->
+  <div id="zukan-big" class="zbig" style="display:none">
+    <div id="zb-box" class="zbig-in">
+      <div class="zbig-pic"><canvas id="zb-cv"></canvas></div>
+      <div class="zbig-txt"><div id="zb-name" class="zb-name"></div><div id="zb-text" class="zb-text"></div><button id="zb-close">とじる</button></div>
+    </div>
+  </div>
 </div>
 
 <!-- ===== おとなのひと ===== -->
