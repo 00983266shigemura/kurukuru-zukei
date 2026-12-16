@@ -64,11 +64,15 @@ def main():
     # ずかん に絵があるなら、クリアせずに 大人が 全部見られる入口（おとなのひと の「ずかんの絵を全部見る」）が要る（しげ 2026-11-01）
     if zids and ('grown-zukan-all' not in ui or 'grown-zukan-all' not in tpl):
         sys.exit('✕ ずかん に絵があるのに、おとなのひと の「ずかんの絵を全部見る」（grown-zukan-all）が ui.js か template.html にありません')
-    # ずかんの「そのほか」（v10）＝zlink.js の Z.OTHER の 10 の うち、自前の canvas の 絵（app.js の PICS）に 無いものだけ 絵（img/zo/<id>.png）
-    zo = re.search(r"Z\.OTHER = \[([^\]]*)\]", zlink)
-    zoids = re.findall(r"'([a-z_]+)'", zo.group(1)) if zo else []
+    # ずかんの「そのほか」（v10・v13）＝zlink.js の Z.OTHER（前の 10＝Z.OTHER_OLD と 足した 54＝Z.ADD の 64）の うち、
+    # 自前の canvas の 絵（app.js の PICS）に 無いものだけ 絵（img/zo/<id>.png）＝58まい
+    zo = re.search(r"Z\.OTHER_OLD = \[([^\]]*)\]", zlink)
+    za = re.search(r"Z\.ADD = \[([^\]]*)\]", zlink)
+    zoids = (re.findall(r"'([a-z_]+)'", zo.group(1)) if zo else []) + (re.findall(r"'([a-z_]+)'", za.group(1)) if za else [])
+    if 'Z.OTHER = Z.OTHER_OLD.concat(Z.ADD);' not in zlink:
+        sys.exit('✕ zlink.js の Z.OTHER が 前の 10＋足した 54 の 形で ありません')
     pics = re.findall(r"\{ id: '([a-z_]+)'", app.split('var PICS = [')[1].split('KZ.PICS = PICS')[0]) if 'var PICS = [' in app else []
-    if len(zoids) != 10 or len(pics) != 6:
+    if len(zoids) != 64 or len(set(zoids)) != 64 or len(pics) != 6:
         sys.exit('✕ zlink.js の Z.OTHER（%d）か app.js の PICS（%d）が読めません' % (len(zoids), len(pics)))
     zodir = os.path.join(ROOT, 'img', 'zo')
     zofiles = sorted(f for f in os.listdir(zodir) if f.endswith('.png')) if os.path.isdir(zodir) else []

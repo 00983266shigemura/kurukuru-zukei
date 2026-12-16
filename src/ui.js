@@ -275,15 +275,58 @@
   }
 
   /* ================= ずかん ================= */
-  /* ずかん＝1ページ 10ぴき（よこおき 1画面に おさめる）。まえ・つぎ で めくる */
-  var Z = { page: 0, per: 10, all: false };   /* all＝おとなのひと の「ぜんぶ みる」（きろくは 変えない） */
+  /* ずかん（v13・108ひき）＝なかま（ZL.CATS の 5つ）で きりかえる。1がめんに 1つの なかま（いちばん 多い クワガタ 35 が よこおき 1画面に おさまる ます目）。
+     はじめは カブトムシ。ZL が 無い ときは なかまの ボタンを 出さず、今までの 並びを ぜんぶ 出す */
+  var Z = { cat: 0, all: false };   /* cat＝いま えらんでいる なかま（ZL.CATS の 位置）・all＝おとなのひと の「ぜんぶ みる」（きろくは 変えない） */
+  function zCats() {
+    try { return (global.ZL && global.ZL.CATS && global.ZL.inCat) ? global.ZL.CATS : []; } catch (e) { return []; }
+  }
+  /* 1つの なかまの いきもの＝ずかんの 並び（KZ.zukanAll）の 位置の ならび */
+  function zCatList(ci) {
+    var all = KZ.zukanAll(), cats = zCats(), ids, out = [], i, j;
+    if (!cats.length || !cats[ci]) { for (i = 0; i < all.length; i++) { out.push(i); } return out; }
+    try { ids = global.ZL.inCat(cats[ci][0]); } catch (e) { ids = []; }
+    for (i = 0; i < ids.length; i++) {
+      for (j = 0; j < all.length; j++) { if (all[j].id === ids[i]) { out.push(j); break; } }
+    }
+    return out;
+  }
+  /* なかまの ボタン 5つ（なまえ と もっている数／その なかまの 数）。作るのは 1回だけ＝あとは 文と しるしを 書きかえる（押している 途中で 消さない）。
+     えらんでいる なかま＝色（あお）と 形（太い わく・下線・太字）の 両方で しらせる */
+  function renderCats() {
+    var box = el('zukan-cats'), cats = zCats(), all = KZ.zukanAll(), bs, i, k, b, lst, have, cls;
+    if (!box) { return; }
+    bs = box.getElementsByTagName('button');
+    if (bs.length !== cats.length) {
+      box.innerHTML = '';
+      for (i = 0; i < cats.length; i++) {
+        b = doc.createElement('button'); b.className = 'zcat'; b.setAttribute('data-c', String(i)); b.onclick = pickCat;
+        box.appendChild(b);
+      }
+      bs = box.getElementsByTagName('button');
+    }
+    for (i = 0; i < cats.length; i++) {
+      lst = zCatList(i); have = 0;
+      for (k = 0; k < lst.length; k++) { if (zGot(all[lst[k]].id)) { have++; } }
+      setText(bs[i], cats[i][1] + ' ' + have + '／' + lst.length);
+      cls = 'zcat' + (i === Z.cat ? ' on' : '');
+      if ((' ' + bs[i].className + ' ').indexOf(' press ') >= 0) { cls += ' press'; }
+      if (bs[i].className !== cls) { bs[i].className = cls; }
+    }
+  }
+  function pickCat() {
+    var c = parseInt(this.getAttribute('data-c'), 10);
+    if (!(c >= 0)) { return; }
+    Z.cat = c; renderZukan();
+  }
   function renderZukan() {
-    var all = KZ.zukanAll(), box = el('zukan-list'), i, pic, card, got, cv, pages = Math.ceil(all.length / Z.per), from, to;
-    if (Z.page < 0) { Z.page = 0; }
-    if (Z.page > pages - 1) { Z.page = pages - 1; }
-    from = Z.page * Z.per; to = Math.min(all.length, from + Z.per);
+    var all = KZ.zukanAll(), box = el('zukan-list'), i, k, pic, card, got, cv, cats = zCats(), lst;
+    if (!(Z.cat >= 0) || Z.cat > cats.length - 1) { Z.cat = 0; }
+    lst = zCatList(Z.cat);
+    renderCats();
     box.innerHTML = '';
-    for (i = from; i < to; i++) {
+    for (k = 0; k < lst.length; k++) {
+      i = lst[k];
       pic = all[i];
       got = zGot(pic.id);
       if (Z.all && !got) { got = 1; }
@@ -295,9 +338,8 @@
       box.appendChild(card);
       if (got) { KZ.paintStage(cv, 3, pic.id); } else { KZ.paintStage(cv, 0, pic.id); }
     }
-    setText(el('zukan-page'), (Z.page + 1) + ' ／ ' + pages + ' ページ（' + (Z.all ? 'ぜんぶ みる' : zCount() + '／' + all.length + ' しゅるい') + '）');
-    el('zukan-prev').style.visibility = Z.page > 0 ? 'visible' : 'hidden';
-    el('zukan-next').style.visibility = Z.page < pages - 1 ? 'visible' : 'hidden';
+    /* ぜんたいの 数（もっている数／108） */
+    setText(el('zukan-page'), Z.all ? 'ぜんぶ みる' : zCount() + '／' + all.length + ' しゅるい');
   }
   /* ずかんで 色に なるか（v10・ずかんの つながり）＝自分で 見つけた（回数）か、ほかの アプリで 見つけた 控え（1） */
   function zGot(id) {
@@ -306,7 +348,7 @@
     try { if (!n && global.ZL && global.ZL.has(S.zl, id)) { n = 1; } } catch (e) { /* なくても 自分の 分で */ }
     return n;
   }
-  /* そろった しゅるい（54の 中） */
+  /* そろった しゅるい（108の 中） */
   function zCount() { var i, n = 0, a = KZ.zukanAll(); for (i = 0; i < a.length; i++) { if (zGot(a[i].id)) { n++; } } return n; }
   /* はじめの がめんの「ずかん N ひき」＝自分の 回数（2しゅうめも 数える）＋ほかの アプリだけで 見つけた 虫（へらない） */
   function zTotal() {
@@ -433,10 +475,8 @@
     on('lv-1', function () { startRound(1); });
     on('lv-2', function () { startRound(2); });
     on('lv-3', function () { startRound(3); });
-    on('zukan-btn', function () { Z.page = 0; Z.all = false; renderZukan(); show('zukan'); });
-    on('zukan-prev', function () { Z.page--; renderZukan(); });
-    on('zukan-next', function () { Z.page++; renderZukan(); });
-    on('grown-zukan-all', function () { Z.page = 0; Z.all = true; renderZukan(); show('zukan'); });   /* おとなのひと＝絵の見え方を 確かめる（きろくは 変えない） */
+    on('zukan-btn', function () { Z.cat = 0; Z.all = false; renderZukan(); show('zukan'); });
+    on('grown-zukan-all', function () { Z.cat = 0; Z.all = true; renderZukan(); show('zukan'); });   /* おとなのひと＝絵の見え方を 確かめる（きろくは 変えない） */
     KZ.preloadZukan();
     on('zukan-back', function () { closeBig(); Z.all = false; renderHome(); show('home'); });
     on('zb-close', closeBig);
