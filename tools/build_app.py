@@ -48,6 +48,16 @@ def main():
         sys.exit('✕ template.html の埋め込み印が1つずつではありません')
     if tpl.find('<!--ZLINK_JS-->') > tpl.find('<!--APP_JS-->'):
         sys.exit('✕ zlink.js は app.js より前に置く（app.js が 読みこむ ときに ZL.OTHER を 使う）')
+    # 共通の 見た目（KIDUI・v14）＝正本 vault 30_generated/governance/cc_harness/kid_app/ui_kit/ を そのまま 写した もの（md5 の 照合は check_all）
+    kcss = read(os.path.join(ROOT, 'src', 'kidui.css'))
+    kjs = read(os.path.join(ROOT, 'src', 'kidui.js'))
+    if tpl.count('/*KIDUI_CSS*/') != 1 or tpl.count('<!--KIDUI_JS-->') != 1:
+        sys.exit('✕ template.html の KIDUI の 埋め込み印が1つずつではありません')
+    if '</style' in kcss or '</script' in kjs:
+        sys.exit('✕ KIDUI の中に </style か </script が含まれています（埋め込むと壊れる）')
+    if tpl.find('<!--KIDUI_JS-->') > tpl.find('<!--UI_JS-->'):
+        sys.exit('✕ kidui.js は ui.js より前に置く')
+    tpl = tpl.replace('/*KIDUI_CSS*/', kcss.rstrip('\n')).replace('<!--KIDUI_JS-->', kjs.rstrip('\n'))
     html = tpl.replace('<!--ZLINK_JS-->', zlink.rstrip('\n')).replace('<!--APP_JS-->', app.rstrip('\n')).replace('<!--UI_JS-->', ui.rstrip('\n'))
     out = os.path.join(ROOT, 'index.html')
     with io.open(out, 'w', encoding='utf-8', newline='\n') as fp:

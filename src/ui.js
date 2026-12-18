@@ -18,20 +18,22 @@
     global.scrollTo(0, 0);
   }
   function on(id, fn) { var n = el(id); if (n) { n.addEventListener('click', fn, false); } }
+  /* 共通の 見た目（KIDUI・v14）の 部品が あるときだけ 使う＝無くても あそびは 止まらない */
+  function ku(name) { try { return global.KU && global.KU[name] ? global.KU : null; } catch (e) { return null; } }
 
   /* ================= はじめの がめん ================= */
+  /* v14＝説明の 文と レベルの せつめいは 子の 画面から 外した（おとなのひと へ）。レベルは 絵＋なまえ＋玉の タイル */
   function renderHome() {
     var who = S.name ? S.name + ' の' : '', stage = KZ.stageOf(S.cLeaves), pic = KZ.picById(KZ.nextZid(S).id);
     var next = KZ.nextRankAt(S.total), need = KZ.GROW[3] - S.cLeaves;
-    setText(el('home-rank'), who + ' かんむり：' + KZ.rankOf(S.total));
-    setText(el('home-leaves'), 'はっぱ ' + S.total + 'まい' + (next !== null ? '（つぎの かんむりまで あと ' + (next - S.total) + 'まい）' : '（いちばん うえ！）'));
-    setText(el('home-stage'), KZ.STAGE_NAME[stage] + (stage === 3 ? '' : '（せいちゅうまで あと ' + need + 'まい）'));
+    setText(el('home-rank'), who + ' ' + KZ.rankOf(S.total));
+    setText(el('home-leaves'), (next !== null ? 'つぎの かんむりまで あと ' + (next - S.total) + 'まい' : 'いちばん うえの かんむり！'));
+    setText(el('home-stage'), KZ.STAGE_NAME[stage] + (stage === 3 ? '' : '・あと ' + need + 'まい'));
+    if (ku('meter')) { global.KU.meter(el('home-meter'), S.cLeaves / KZ.GROW[3], 'はっぱ ' + Math.min(S.cLeaves, KZ.GROW[3]) + '／' + KZ.GROW[3]); }
     setText(el('home-creature'), stage >= 2 ? pic.name + ' に なるかな？' : 'なにに なるかな？');
     KZ.paintStage(el('home-egg'), stage, pic.id);
     setText(el('home-zukan-count'), 'ずかん ' + zTotal() + 'ひき');
-    setText(el('lv-sug-1'), S.lv[1].rounds ? S.lv[1].ok + '／' + S.lv[1].q + ' せいかい' : '');
-    setText(el('lv-sug-2'), S.lv[2].rounds ? S.lv[2].ok + '／' + S.lv[2].q + ' せいかい' : '');
-    setText(el('lv-sug-3'), S.lv[3].rounds ? S.lv[3].ok + '／' + S.lv[3].q + ' せいかい' : '');
+    setText(el('home-ver'), 'v' + KZ.APP_VERSION);
   }
 
   /* ================= あそぶ ================= */
@@ -50,8 +52,9 @@
     stopAnim();
     setText(el('play-level'), KZ.LEVELS[G.level].name);
     setText(el('play-no'), (G.idx + 1) + ' ／ ' + G.qs.length + ' もんめ');
+    if (ku('dots')) { global.KU.dots(el('play-dots'), G.qs.length, G.idx); }   /* すすみぐあいは 玉（数字は かくして のこす） */
     setText(el('q-text'), KZ.questionText(q));
-    el('q-arrow').innerHTML = isCount ? '' : repeatArrow(q.dir, q.times, 56);
+    el('q-arrow').innerHTML = isCount ? '' : repeatArrow(q.dir, q.times, 64);
     el('q-arrow').style.display = isCount ? 'none' : 'block';
     /* もとの かたち */
     el('q-before').style.display = 'block';
@@ -159,6 +162,7 @@
       G.leaves += leaves;
       setText(el('msg'), (G.tries === 0 ? 'せいかい！ はっぱ 2まい' : 'せいかい！ はっぱ 1まい'));
       el('msg').className = 'msg good';
+      if (ku('sparkle')) { global.KU.sparkle(node); }   /* こたえた あとの 小さな 粒（K27・10個） */
       playTurnAnim(q, function () { el('next-btn').style.display = 'inline-block'; }, 650);
     } else {
       G.tries++;
@@ -253,6 +257,7 @@
     setText(el('res-title'), G.ok === G.qs.length ? 'ぜんぶ せいかい！' : 'おつかれさま！');
     setText(el('res-score'), G.qs.length + 'もんちゅう ' + G.ok + 'もん せいかい');
     setText(el('res-stars'), stars);
+    if (ku('stars')) { global.KU.stars(el('res-stars'), G.firstOk, G.ok, G.qs.length); }   /* 字は 同じ ★☆・。1つずつ 出す */
     setText(el('res-leaves'), 'はっぱ ＋' + G.leaves + 'まい（ぜんぶで ' + S.total + 'まい）');
     for (i = 0; i < events.length; i++) {
       if (events[i].kind === 'stage') { lines.push(KZ.STAGE_NAME[events[i].stage] + ' に なった！'); }
@@ -266,12 +271,14 @@
     setText(el('res-events'), lines.join(' ／ '));
     lastRes = adultId ? { stage: 3, id: adultId } : { stage: KZ.stageOf(S.cLeaves), id: KZ.nextZid(S).id };
     KZ.paintStage(el('res-egg'), lastRes.stage, lastRes.id);
-    /* つぎの レベルの おすすめ（4／5 以上 で ひとつ 上を すすめる） */
+    if (ku('meter')) { global.KU.meter(el('res-meter'), adultId ? 1 : S.cLeaves / KZ.GROW[3], adultId ? 'うまれた！' : 'はっぱ ' + Math.min(S.cLeaves, KZ.GROW[3]) + '／' + KZ.GROW[3]); }
+    /* つぎの レベルの おすすめ（4／5 以上 で ひとつ 上を すすめる）。字は 中の span へ（ボタンの 絵を 消さない） */
     if (G.level < 3 && G.firstOk >= Math.ceil(G.qs.length * 0.8)) {
       el('res-up').style.display = 'inline-block';
-      setText(el('res-up'), 'つぎは「' + KZ.LEVELS[G.level + 1].name + '」に チャレンジ');
+      setText(el('res-up-t'), 'つぎは「' + KZ.LEVELS[G.level + 1].name + '」に チャレンジ');
     } else { el('res-up').style.display = 'none'; }
     show('result');
+    if (adultId && ku('confetti')) { global.KU.confetti(); }   /* 大きな 達成（うまれた）だけ 紙ふぶき（K27） */
   }
 
   /* ================= ずかん ================= */
@@ -544,6 +551,7 @@
     doc.addEventListener('visibilitychange', function () { if (doc.hidden && KZ.snd.keep) { try { KZ.snd.keep.pause(); } catch (ev) { /* つぎの タッチで もどる */ } } }, false);
     /* 押した 手ごたえ（へこんで 戻る）と ピンチの 拡大止め */
     KZ.pressFeel(doc);
+    if (ku('decorate')) { global.KU.decorate(); }   /* ボタンの 絵（data-ic）。字は 変えない */
     /* おと＝さいしょの タッチで おこす。ボタンを おしたら「ぽっ」 */
     KZ.snd.on = (S.sound !== false);
     doc.addEventListener('touchend', function () { KZ.snd.unlock(); }, false);

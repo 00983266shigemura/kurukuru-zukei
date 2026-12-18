@@ -33,3 +33,9 @@
 - 直したら `src/app.js` の `APP_VERSION` と `version.txt` を同じ数字で +1 する
 - `zsh tools/check_all.zsh` で検査（組み立て・古い書き方・字の在庫・アイコン・ブラウザでの自己点検）
 - ホーム画面の絵は `python3 tools/make_icon.py` だけが作る
+- 共通の 見た目 `src/kidui.css`・`src/kidui.js`（KIDUI・正本＝vault `30_generated/governance/cc_harness/kid_app/ui_kit/` を そのまま 写す。`tools/check_all.zsh` が md5 で 照合）。アプリの CSS（template.html の 2つ目の style）は 並べ方と 紙の 色だけ
+- 画面の 撮影＝`zsh tools/shots.zsh [--pre=なまえ] [tag…]`（logs/ に できる・無音の複製で）
+
+## はん
+
+- v14（2026-12-18）見た目の 作りかえ＝共通の 見た目 KIDUI 1・紙は うすい あお・レベルは 絵＋なまえ＋玉の タイル・すすみぐあいの 玉・制限時間の ぼうと ヒントは 上の 帯・ほしを 1つずつ・そだつ ぼう・うまれた ときだけ 紙ふぶき（あそびの しくみ・問題・記録・音は 同じ）

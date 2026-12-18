@@ -15,9 +15,14 @@ rm -f "$FAILFILE"
 print "== 0/7 検査する場所＝$ROOT =="
 print "== 1/7 組み立て =="
 /usr/bin/python3 "$ROOT/tools/build_app.py" || touch "$FAILFILE"
-print "== 2/7 古い書き方だけか（src/zlink.js・src/app.js・src/ui.js・index.html） =="
+print "== 2/7 古い書き方だけか（src/kidui.js・src/zlink.js・src/app.js・src/ui.js・index.html）・kidui と zlink が 正本と 同じか =="
 /usr/bin/python3 "$ROOT/tools/check_es5.py" --selftest || touch "$FAILFILE"
-/usr/bin/python3 "$ROOT/tools/check_es5.py" "$ROOT/src/zlink.js" "$ROOT/src/app.js" "$ROOT/src/ui.js" "$ROOT/index.html" || touch "$FAILFILE"
+/usr/bin/python3 "$ROOT/tools/check_es5.py" "$ROOT/src/kidui.js" "$ROOT/src/zlink.js" "$ROOT/src/app.js" "$ROOT/src/ui.js" "$ROOT/index.html" || touch "$FAILFILE"
+# 共通の 見た目（KIDUI・v14）は 全アプリ 共通＝正本（vault の kid_app/ui_kit）と 同じか
+for KF in kidui.css kidui.js; do
+  KM=$(md5 -q "$ROOT/src/$KF" 2>/dev/null); KO=$(md5 -q "/Users/shigemurasatoshi/dev/AI_Operating_Vault/30_generated/governance/cc_harness/kid_app/ui_kit/$KF" 2>/dev/null)
+  if [[ -n "$KM" && "$KM" == "$KO" ]]; then print "✓ $KF は 正本と 同じ（$KM）"; else print "✕ $KF が 正本と ちがう（$KM・$KO）"; touch "$FAILFILE"; fi
+done
 # ずかんの つながり（zlink.js）は 6本 共通＝正本（~/dev/zukan-hub/client/zlink.js）と 同じか
 ZLM=$(md5 -q "$ROOT/src/zlink.js" 2>/dev/null); ZLO=$(md5 -q /Users/shigemurasatoshi/dev/zukan-hub/client/zlink.js 2>/dev/null)
 if [[ -n "$ZLM" && "$ZLM" == "$ZLO" ]]; then print "✓ zlink.js は 正本と 同じ（$ZLM）"; else print "✕ zlink.js が 正本と ちがう（$ZLM・$ZLO）"; touch "$FAILFILE"; fi

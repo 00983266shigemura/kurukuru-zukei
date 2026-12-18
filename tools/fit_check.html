@@ -16,6 +16,8 @@ function put(s) { document.getElementById('out').textContent += s + '\n'; }
 document.getElementById('f').onload = function () {
   var w = this.contentWindow, d = w.document, errs = [];
   w.onerror = function (m) { errs.push(String(m)); };
+  /* 撮影の ときは 出はじめの 動き（ふわっと 出る・はずむ）を 止める＝出きった 姿を 撮る（写し元＝ちえの もり v14） */
+  if (shot) { var noAnim = d.createElement('style'); noAnim.textContent = '*{-webkit-animation:none !important; animation:none !important;}'; d.head.appendChild(noAnim); }
   function el(id) { return d.getElementById(id); }
   function meas(tag) {
     var de = d.documentElement, h = Math.max(de.scrollHeight, d.body.scrollHeight), wd = Math.max(de.scrollWidth, d.body.scrollWidth);
@@ -89,6 +91,8 @@ document.getElementById('f').onload = function () {
     el('grown-zukan-all').click();
     for (ap = 1; ap <= catBtns().length; ap++) {
       if (measCat('zukanall', ap - 1, true)) { stop(); }
+      /* 撮影だけ＝ずかんの おおきな え（1ぴき目）を ひらいた 姿 */
+      if (shot === 'zbig' && ap === 1) { el('zukan-list').getElementsByTagName('button')[0].click(); stop(); }
       qn = (el('zukan-list').textContent.match(/？？？/g) || []).length;
       if (qn > 0) { fails.push('zukanall' + ap + ' ？？？=' + qn); }
       if (el('zukan-page').textContent.indexOf('ぜんぶ みる') < 0) { fails.push('zukanall' + ap + ' ぜんぶ みる の表示なし'); }
@@ -113,7 +117,7 @@ document.getElementById('f').onload = function () {
     el('zukan-back').click();
     var ev = d.createEvent('MouseEvents'); ev.initEvent('mousedown', true, true); el('grown-btn').dispatchEvent(ev);
     w.setTimeout(function () {
-      meas('grown');
+      if (meas('grown')) { put('SHOT=grown'); document.getElementById('out').style.display = 'none'; return; }
       /* ずかんの つながり の 行（v10）＝見出しの「つなぐ」の 下に 出て、切れない */
       var zs = el('grown-zl-stat');
       if (!zs || zs.textContent.indexOf('ずかんの つながり ') !== 0) { fails.push('grownzl つながりの 行が 出ない'); }
