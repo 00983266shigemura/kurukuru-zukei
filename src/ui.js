@@ -453,24 +453,22 @@
     if (global.location.search.indexOf('v=') < 0) { return; }
     try { global.history.replaceState(null, '', global.location.pathname); } catch (e) { /* 見ためだけ */ }
   }
+  function bootOk() { try { if (global.KU && global.KU.bootOk) { global.KU.bootOk(); } } catch (e) { /* おおいは 8秒で 自分で 消える */ } }
   function checkUpdate() {
     var x;
-    if (!global.XMLHttpRequest) { return; }
-    try { x = new global.XMLHttpRequest(); } catch (e) { return; }
-    try { x.open('GET', 'version.txt?t=' + (new Date()).getTime(), true); } catch (e2) { return; }
+    if (!global.XMLHttpRequest) { bootOk(); return; }
+    try { x = new global.XMLHttpRequest(); } catch (e) { bootOk(); return; }
+    try { x.open('GET', 'version.txt?t=' + (new Date()).getTime(), true); } catch (e2) { bootOk(); return; }
     x.onreadystatechange = function () {
-      var v, now, last = null, part;
-      if (x.readyState !== 4 || x.status !== 200) { return; }
+      var v;
+      if (x.readyState !== 4) { return; }
+      if (x.status !== 200) { bootOk(); return; }
       v = parseInt(String(x.responseText).replace(/[^0-9]/g, ''), 10);
-      now = (new Date()).getTime();
-      if (!(v > KZ.APP_VERSION)) { return; }
-      try { last = global.sessionStorage.getItem(UPD_KEY); } catch (e3) { /* 無くても進む */ }
-      if (last) { part = String(last).split(':'); if (part[0] === String(v) && (now - parseInt(part[1], 10)) < 30000) { return; } }
-      if (screen !== 'home') { return; }
-      try { global.sessionStorage.setItem(UPD_KEY, v + ':' + now); } catch (e4) { /* 無くても進む */ }
-      global.location.replace('./?v=' + v);
+      if (!(v > KZ.APP_VERSION) || screen !== 'home' || !global.KU || !global.KU.bootGo) { bootOk(); return; }
+      /* 新しい 版＝おおいの まま 入れかえる（30秒の くりかえし止め・しまう しくみの とちゅうは 待つ＝KIDUI の D12） */
+      global.KU.bootGo(v, UPD_KEY);
     };
-    try { x.send(null); } catch (e5) { /* 通信できなくても あそべる */ }
+    try { x.send(null); } catch (e5) { bootOk(); }
   }
   var cacheReady = false;
   function reloadIfIdle() {
