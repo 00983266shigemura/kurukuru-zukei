@@ -68,6 +68,7 @@
   .qbar #play-back{float:left; margin-right:8px;}
   .qbar #play-level{font-size:0.63rem; margin-top:15px;}
   .qbar #play-no{display:none;}
+  .qbar #say-btn{float:right; margin-left:8px;}
   .qbar #hint-btn{float:right; min-height:56px; padding:8px 20px 12px; font-size:0.83rem; background:var(--ki); color:var(--on-ki);}
   .qbar .tbarw{float:right; width:240px; margin:14px 14px 0 0;}
   .qbar .tbar{margin:0;}
@@ -212,17 +213,18 @@ window.onerror = function (msg, src, line, col) {
   <div class="qbar">
     <button id="play-back" class="sub small" data-ic="back">やめる</button>
     <span id="play-dots"></span><span id="play-level"></span><span id="play-no"></span>
+    <button id="say-btn" class="small" data-ic="sound">もういちど きく</button>
     <button id="hint-btn" data-ic="hint">ヒント</button>
     <div id="tbarw" class="tbarw" style="display:none"><div id="tbar" class="tbar"><div id="tbar-fill" class="tbar-fill"></div><span id="tbar-txt" class="tbar-txt"></span></div></div>
   </div>
   <div class="qbox">
-    <div id="q-text" class="qtext"></div>
+    <div id="q-text" class="qtext" style="display:none"></div>
     <div class="qrow">
       <div><canvas id="q-before" width="200" height="200"></canvas><div id="q-count" class="qcount"></div></div>
       <div id="q-arrow"></div>
       <div id="q-after-wrap" style="display:none"><div class="qlabel">まわした あと</div><canvas id="q-after" width="200" height="200"></canvas></div>
     </div>
-    <div id="q-mark-note" class="note"></div>
+    <div id="q-mark-note" class="note" style="display:none"></div>
   </div>
   <div id="choices" class="choices"></div>
   <div id="msg" class="msg"></div>
@@ -279,6 +281,7 @@ window.onerror = function (msg, src, line, col) {
     <div class="snd-row"><label>おと
       <select id="grown-snd"><option value="on">あり</option><option value="off">なし</option></select>
     </label> <button id="grown-snd-test" class="small">音のためし</button></div>
+    <label>もんだいの こえ <select id="grown-voice"><option value="on">アプリの こえ（きいて まる と おなじ）</option><option value="off">おとなが よむ（画面の 下に 文が でる）</option></select></label>
     <p class="note"><span id="grown-snd-res"></span>おとが 出ないときは、iPad の 音量と 消音（ミュート）を 確かめてください。</p>
     <p><button id="grown-save" class="small">ほぞんして もどる</button> <button id="grown-zukan-all" class="sub small">ずかんの絵を全部見る（親用）</button></p>
     <table id="grown-table"></table>
@@ -305,6 +308,12 @@ window.onerror = function (msg, src, line, col) {
 
 <script>
 <!--KIDUI_JS-->
+</script>
+<script>
+<!--KVOICE_JS-->
+</script>
+<script>
+<!--VOICE_MAP_JS-->
 </script>
 <script>
 <!--ZLINK_JS-->

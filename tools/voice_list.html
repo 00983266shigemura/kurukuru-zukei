@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<!-- format-ok CCが機械で読む こえの 一覧（しげ向け成果物ではない）。make_voice.py が 画面なしの Chrome で 開く -->
+<title>くるくる ずけい こえの 一覧</title>
+<script>
+  /* 音の 入口は 塞ぐ（試験と 同じ） */
+  (function () {
+    function blocked() { throw new Error('音は 出さない'); }
+    window.AudioContext = blocked; window.webkitAudioContext = blocked; window.Audio = blocked;
+    try { window.HTMLMediaElement.prototype.play = blocked; } catch (e) {}
+  })();
+</script>
+</head>
+<body>
+<pre id="out">（まだ）</pre>
+<script src="../src/zlink.js"></script>
+<script src="../src/app.js"></script>
+<script>
+  try { document.getElementById('out').textContent = JSON.stringify(window.KZ.voiceTexts()); }
+  catch (e) { document.getElementById('out').textContent = 'ERR ' + e; }
+</script>
+</body>
+</html>

@@ -1,9 +1,10 @@
 CACHE MANIFEST
-# くるくる ずけい はんすう 14
-# index.html md5 674a7b474e77e3cd6b15391f130f9fb5
+# くるくる ずけい はんすう 15
+# index.html md5 afdad4222a401a7b9fbf09fd66774b89
 # icon.png md5 39847f0cf42e05db404fb7ece2228c13
 # img/zukan 44 files md5 fd5871b860b8d351d792506a06ee2f77
 # img/zo 58 files md5 9d6f2aa646c004ec9958208360cfd7f6
+# voice 15 files md5 ff5c88615e74851e5869858fd3add628
 
 CACHE:
 ./
@@ -111,6 +112,21 @@ img/zo/strategus_aloeus.png
 img/zo/takydromus_tachydromoides.png
 img/zo/trachelophorus_giraffa.png
 img/zo/xylotrupes_gideon.png
+a/v_326751d1fb.m4a
+a/v_3a371fa8af.m4a
+a/v_80a8d7c655.m4a
+a/v_8c56076c21.m4a
+a/v_8dd29341ac.m4a
+a/v_969ab837be.m4a
+a/v_a3c1d64b44.m4a
+a/v_a6e94c4661.m4a
+a/v_a7ae84ea6e.m4a
+a/v_aeb70789bf.m4a
+a/v_b2789a97ec.m4a
+a/v_c8003526cd.m4a
+a/v_f49f23d487.m4a
+a/v_fa4bc90498.m4a
+a/v_ffe40a1da1.m4a
 
 NETWORK:
 *

@@ -13,7 +13,7 @@
     var ids = ['scr-home', 'scr-play', 'scr-result', 'scr-zukan', 'scr-grown'], i;
     for (i = 0; i < ids.length; i++) { el(ids[i]).style.display = (ids[i] === 'scr-' + id) ? 'block' : 'none'; }
     screen = id;
-    if (id !== 'play') { stopTimer(); }
+    if (id !== 'play') { stopTimer(); try { KZ.snd.hush(); if (global.KV && global.KV.hideBand) { global.KV.hideBand(); } } catch (eh) { /* なくても */ } }   /* あそぶ 画面を 出たら こえと おとなの 帯を 止める */
     if (id === 'home') { checkUpdate(); reloadIfIdle(); }
     global.scrollTo(0, 0);
   }
@@ -61,7 +61,7 @@
     KZ.paintCanvas(el('q-before'), q.type === 'count' ? q.before : { base: q.base, mirror: 0, rot: 0 }, 0);
     el('q-after-wrap').style.display = isCount ? 'block' : 'none';
     if (isCount) { KZ.paintCanvas(el('q-after'), q.after, 0); }
-    setText(el('q-mark-note'), q.type === 'toka' ? '●が ついている えを よく みてね' : (q.type === 'card' ? 'えの ばしょと むきを ぜんぶ みてね' : ''));
+    setText(el('q-mark-note'), KZ.markNote(q));   /* 問題文と 添え書きは 画面に 出さない（display:none）＝こえで 読む（v15） */
     setText(el('q-count'), '');
     /* えらぶ */
     box.innerHTML = '';
@@ -84,6 +84,15 @@
     el('next-btn').style.display = 'none';
     el('hint-btn').style.display = (q.type === 'count') ? 'none' : 'inline-block';
     startTimer(KZ.timeFor(q));
+    sayQ();
+  }
+  /* 問題文（と 添え書き）を きいて まる の こえで 読む（しげ指示 12/19）。こえが 出せない ときは KV が おとなの 帯を 出す */
+  function sayQ() {
+    var q = G && G.qs[G.idx], t;
+    if (!q) { return; }
+    t = [KZ.questionText(q)];
+    if (KZ.markNote(q)) { t.push(KZ.markNote(q)); }
+    KZ.snd.say(t);
   }
 
   /* ================= 制限時間（へっていく ぼう・ちえの もり と おなじ しくみ）================= */
@@ -418,6 +427,7 @@
     el('grown-name').value = S.name || '';
     el('grown-per').value = String(S.perRound);
     el('grown-snd').value = (S.sound === false) ? 'off' : 'on';
+    el('grown-voice').value = (S.voice === false) ? 'off' : 'on';
     el('grown-zl').value = (S.zlOn === true) ? 'on' : 'auto';
     for (i = 1; i <= 3; i++) {
       rows += '<tr><td>' + KZ.LEVELS[i].name + '</td><td>' + S.lv[i].rounds + '</td><td>' + S.lv[i].q + '</td><td>' + S.lv[i].ok + '</td></tr>';
@@ -488,7 +498,8 @@
     on('zukan-back', function () { closeBig(); Z.all = false; renderHome(); show('home'); });
     on('zb-close', closeBig);
     el('zukan-big').onclick = function (ev) { if ((ev.target || ev.srcElement) === el('zukan-big')) { closeBig(); } };   /* まわりの くらい ところを タップ＝とじる */
-    on('play-back', function () { stopAnim(); renderHome(); show('home'); });
+    on('play-back', function () { stopAnim(); try { KZ.snd.hush(); } catch (eh) { /* なくても */ } renderHome(); show('home'); });
+    on('say-btn', sayQ);
     on('next-btn', onNext);
     on('hint-btn', onHint);
     on('res-again', function () { startRound(G.level); });
@@ -513,8 +524,8 @@
     on('grown-save', function () {
       S.name = String(el('grown-name').value || '').slice(0, 8);
       S.perRound = parseInt(el('grown-per').value, 10) === 10 ? 10 : 5;
-      S.sound = el('grown-snd').value !== 'off';
-      KZ.snd.on = S.sound;
+      S.sound = el('grown-snd').value !== 'off'; S.voice = el('grown-voice').value !== 'off';
+      KZ.snd.on = S.sound; KZ.snd.voice = S.voice;
       if (!S.sound && KZ.snd.keep) { try { KZ.snd.keep.pause(); } catch (ep) { /* つぎの タッチで もどる */ } }
       S.zlOn = el('grown-zl').value === 'on';
       KZ.saveState(S); renderHome(); show('home');
@@ -526,8 +537,8 @@
     }, false);
     on('reset-1', function () { el('reset-2').style.display = 'inline-block'; });
     on('reset-2', function () {
-      var keep = { name: S.name, perRound: S.perRound, sound: S.sound, zlOn: S.zlOn };
-      S = KZ.freshState(); S.name = keep.name; S.perRound = keep.perRound; S.sound = keep.sound;
+      var keep = { name: S.name, perRound: S.perRound, sound: S.sound, voice: S.voice, zlOn: S.zlOn };
+      S = KZ.freshState(); S.name = keep.name; S.perRound = keep.perRound; S.sound = keep.sound; S.voice = keep.voice;
       if (keep.zlOn === true) { S.zlOn = true; }   /* ずかんの つながりの 設定は 子の きろくでは ない＝のこす */
       KZ.saveState(S); renderGrown(); setText(el('grown-ver'), 'きろくを けしました');
     });
@@ -553,7 +564,7 @@
     KZ.pressFeel(doc);
     if (ku('decorate')) { global.KU.decorate(); }   /* ボタンの 絵（data-ic）。字は 変えない */
     /* おと＝さいしょの タッチで おこす。ボタンを おしたら「ぽっ」 */
-    KZ.snd.on = (S.sound !== false);
+    KZ.snd.on = (S.sound !== false); KZ.snd.voice = (S.voice !== false);
     doc.addEventListener('touchend', function () { KZ.snd.unlock(); }, false);
     doc.addEventListener('click', function (ev) {
       KZ.snd.unlock();

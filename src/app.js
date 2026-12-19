@@ -10,7 +10,7 @@
 
   var KZ = {};
   /* このファイルを直したら この数字を +1 する。version.txt にも同じ数字を書く（build_app.py が照合する） */
-  KZ.APP_VERSION = 14;
+  KZ.APP_VERSION = 15;
   KZ.SCHEMA = 1;          /* 端末内保存の形。変えると古い記録は捨てて作り直す */
   KZ.STORE_KEY = 'kurukuru_zukei_v1';
   /* ずかんの つながり（zlink.js・6本 共通）での アプリ名。控え（S.zl）と つなぐ設定（S.zlOn）は 上の きろくの 中に 置く（K29） */
@@ -846,6 +846,30 @@
     return (q.dir === 'migi' ? 'みぎに ' : 'ひだりに ') + t + ' まわすと どれ？';
   }
   KZ.questionText = questionText;
+  /* もんだいの 添え書き（問題の 一部）＝画面に 出さず、問題文の すぐ あとに こえで 読む（v15） */
+  function markNote(q) { return q.type === 'toka' ? '●が ついている えを よく みてね' : (q.type === 'card' ? 'えの ばしょと むきを ぜんぶ みてね' : ''); }
+  KZ.markNote = markNote;
+
+  /* ================= こえの 一覧（v15）＝読む 文の 全部。tools/voice_list.html → make_voice.py が 録音する =================
+     問題文は 画面に 出さず、きいて まる の こえ（KVOICE）で 読む（しげ指示 12/19）。ここに 無い 文は 自己点検が FAIL に する */
+  function voiceTexts() {
+    var out = [], seen = {}, lvl, lv, i, mv;
+    function add(t) { if (t && !seen[t]) { seen[t] = true; out.push(t); } }
+    for (lvl = 1; lvl <= 3; lvl++) {
+      lv = LEVELS[lvl];
+      if (lv.countQ > 0) { add(questionText({ type: 'count' })); }
+      for (i = 0; i < lv.moves.length; i++) {
+        mv = lv.moves[i];
+        add(questionText({ type: 'turn', dir: mv[0], times: mv[1], wording: 'dir' }));
+        if (lvl !== 1) { add(questionText({ type: 'turn', dir: mv[0], times: mv[1], wording: 'yajirushi' })); }
+        if (lv.tokaQ > 0) { add(questionText({ type: 'toka', dir: mv[0], times: mv[1] })); }
+        if (lv.cardQ > 0) { add(questionText({ type: 'card', dir: mv[0], times: mv[1] })); }
+      }
+    }
+    add(markNote({ type: 'toka' })); add(markNote({ type: 'card' }));
+    return out;
+  }
+  KZ.voiceTexts = voiceTexts;
 
   /* まわる やじるしの 絵（SVG の文字列・絵文字は使わない）。
      1こ＝90度（まるの 4ぶんの1）。うすい おうぎ形で「4ぶんの1 まわる」を見せ、
@@ -988,6 +1012,11 @@
       return true;
     } catch (e) { return false; }
   };
+  /* よみあげ＝きいて まる の こえ（KVOICE・録音・v15・しげ指示 12/19）。snd.voice=false＝おとなが よむ（画面の 下に 文の 帯）。
+     KV が 無い（自己点検で app.js だけ 読んだ）ときは 何も しない */
+  snd.say = function () { return false; };
+  snd.hush = function () {};
+  if (global.KV && global.KV.attach) { global.KV.attach(snd); }
 
   /* ================= きろく（端末内保存） ================= */
   function freshState() {
@@ -1440,6 +1469,20 @@
     ok(rankOf(0) === 'くるくる みならい' && rankOf(20) === 'くるくる なかま' && rankOf(250) === 'くるくる たつじん', 'T5 かんむり');
     ok(nextRankAt(0) === 20 && nextRankAt(200) === null, 'T5 つぎの かんむり');
     ok(questionText({ type: 'turn', dir: 'hidari', times: 2, wording: 'dir' }) === 'ひだりに 2かい まわすと どれ？', 'T5 もんだい文');
+    /* K34 こえ＝出る 問題文と 添え書きが 全部 こえの 一覧に ある（一覧に 無い 文は 録音が 無く 読めない） */
+    (function () {
+      var vt = voiceTexts(), set = {}, miss = [], n = 0, gi, lv, r, qq, t;
+      for (gi = 0; gi < vt.length; gi++) { set[vt[gi]] = true; }
+      for (lv = 1; lv <= 3; lv++) {
+        for (r = 0; r < 300; r++) {
+          qq = makeQuestion(lv); n++;
+          t = questionText(qq); if (!set[t] && miss.length < 5) { miss.push(t); }
+          t = markNote(qq); if (t && !set[t] && miss.length < 5) { miss.push(t); }
+        }
+      }
+      ok(miss.length === 0, 'K34 こえ 問題文が 全部 一覧に ある（' + n + 'もん・一覧 ' + vt.length + '・なし ' + miss.join(' / ') + '）');
+      out.push('K34 こえの 一覧 ' + vt.length + ' 文・' + n + 'もんで 照合');
+    })();
     ok(arrowSvg('hidari').indexOf('scale(-1,1)') > 0 && arrowSvg('migi').indexOf('scale(-1,1)') < 0, 'T5 やじるしの向き');
     /* やじるし＝4ぶんの1（90度）の 弧。大きい弧（180度より大きい）の しるし「1 1」を 使わない */
     ok(arrowSvg('migi').indexOf('A 16 16 0 0 1') > 0 && arrowSvg('migi').indexOf(' 0 1 1 ') < 0, 'T6 やじるしは 90度の 弧');
@@ -1557,6 +1600,31 @@
     lines.push('K30 エラーの帯: 表示=' + (band && band.style.display === 'block' ? 'あり' : 'なし') + ' 1行目「' + b1 + '」 2行目「' + b2 + '」');
     if (band) { band.style.display = 'none'; }
     if (f30 === 0) { keys.push('K30'); }
+
+    /* K34 こえ（v15）＝問題文と 添え書きは 画面に 出さず、きいて まる の こえ（KV）で 読む。表に 無い 文は 0 */
+    (function () {
+      var KV = global.KV, f34 = 0, sd, qt, nt, okOne, nNote = 0, nAll = 0, lvId;
+      function ok34(c, label) { ok(c, label, 34); if (!c) { f34++; } }
+      ok34(!!KV && !!KV.attach && snd.say !== undefined, 'K34 こえの しくみが ある');
+      if (KV) { KV.miss = []; }
+      for (sd = 1; sd <= 12; sd++) {
+        lvId = 'lv-' + (1 + (sd % 3));
+        KZ.seed(sd); doc.getElementById(lvId).click(); KZ.seed(null);
+        qt = doc.getElementById('q-text').textContent; nt = doc.getElementById('q-mark-note').textContent;
+        okOne = !!KV && qt !== '' && KV.last[0] === qt && (nt ? KV.last[1] === nt && KV.last.length === 2 : KV.last.length === 1);
+        ok34(okOne, 'K34 もんだいぶんを こえで よむ ' + lvId + '（' + (KV ? KV.last.join(' / ') : 'KV なし') + '）');
+        ok34(doc.getElementById('q-text').offsetHeight === 0 && doc.getElementById('q-mark-note').offsetHeight === 0, 'K34 もんだいぶんは がめんに ださない');
+        if (nt) { nNote++; }
+        nAll++;
+        doc.getElementById('play-back').click();
+      }
+      ok34(nNote > 0, 'K34 そえがきも よむ（' + nNote + ' かい）');
+      ok34(!!KV && KV.miss.length === 0, 'K34 ひょうに ない ぶん 0（' + (KV ? KV.miss.slice(0, 3).join(' / ') : '') + '）');
+      ok34(!!doc.getElementById('say-btn') && !!doc.getElementById('grown-voice'), 'K34 もういちど きく と おとなの せってい');
+      if (KV) { KV.hush(); KV.hideBand(); }
+      lines.push('K34 こえ よんだ かいすう ' + (KV ? KV.calls : 0) + '・ためした もんだい ' + nAll + '・そえがき ' + nNote + '・ひょうの ぶん ' + (KV ? Object.keys(KV.MAP).length : 0));
+      if (f34 === 0) { keys.push('K34'); }
+    })();
 
     /* ZL＝ずかんの つながり（v10）。P10＝パソコンの 検査からは あつめばへ 何も 送らない（開いた ときの 同期は もう 呼ばれている） */
     ok(!!doc.getElementById('grown-zl') && doc.getElementById('grown-zl').getElementsByTagName('option').length === 2, 'ZL おとなのひと に つなぐ の 切りかえ（じどう・この端末も）', 'zl');

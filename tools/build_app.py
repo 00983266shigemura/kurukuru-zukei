@@ -58,6 +58,23 @@ def main():
     if tpl.find('<!--KIDUI_JS-->') > tpl.find('<!--UI_JS-->'):
         sys.exit('✕ kidui.js は ui.js より前に置く')
     tpl = tpl.replace('/*KIDUI_CSS*/', kcss.rstrip('\n')).replace('<!--KIDUI_JS-->', kjs.rstrip('\n'))
+    # こえ（KVOICE・v15）＝正本 vault kid_app/voice_kit/kvoice.js の 写し（md5 の 照合は check_all）と、make_voice.py が 作る 表 src/voice_map.js
+    kv = read(os.path.join(ROOT, 'src', 'kvoice.js'))
+    vmp = os.path.join(ROOT, 'src', 'voice_map.js')
+    if not os.path.exists(vmp):
+        sys.exit('✕ src/voice_map.js が ありません（python3 <vault>/30_generated/governance/cc_harness/kid_app/voice_kit/make_voice.py <アプリ> で 作る）')
+    vm = read(vmp)
+    if tpl.count('<!--KVOICE_JS-->') != 1 or tpl.count('<!--VOICE_MAP_JS-->') != 1:
+        sys.exit('✕ template.html の こえの 埋め込み印が 1つずつでは ありません')
+    if '</script' in kv or '</script' in vm:
+        sys.exit('✕ こえの JS の 中に </script が 含まれています')
+    if tpl.find('<!--KVOICE_JS-->') > tpl.find('<!--APP_JS-->') or tpl.find('<!--VOICE_MAP_JS-->') > tpl.find('<!--APP_JS-->'):
+        sys.exit('✕ kvoice.js と voice_map.js は app.js より 前に 置く（app.js が 読みこみ時に KV.attach する）')
+    vfiles = sorted(set(re.findall(r'"(a/v_[0-9a-f]{10}\.m4a)"', vm)))
+    vmiss = [f for f in vfiles if not os.path.exists(os.path.join(ROOT, f))]
+    if not vfiles or vmiss:
+        sys.exit('✕ こえの ファイルが ありません（%d 本中 %d 本 なし・例 %s）' % (len(vfiles), len(vmiss), vmiss[:3]))
+    tpl = tpl.replace('<!--KVOICE_JS-->', kv.rstrip('\n')).replace('<!--VOICE_MAP_JS-->', vm.rstrip('\n'))
     html = tpl.replace('<!--ZLINK_JS-->', zlink.rstrip('\n')).replace('<!--APP_JS-->', app.rstrip('\n')).replace('<!--UI_JS-->', ui.rstrip('\n'))
     out = os.path.join(ROOT, 'index.html')
     with io.open(out, 'w', encoding='utf-8', newline='\n') as fp:
@@ -99,8 +116,11 @@ def main():
         '# icon.png md5 %s\n'
         '# img/zukan %d files md5 %s\n'
         '# img/zo %d files md5 %s\n'
+        '# voice %d files md5 %s\n'
         '\nCACHE:\n./\nindex.html\nicon.png\n%s\n\nNETWORK:\n*\n'
-    ) % (ver, md5(out), md5(icon), len(zpaths), zsum, len(zopaths), zosum, '\n'.join(zpaths + zopaths))
+    ) % (ver, md5(out), md5(icon), len(zpaths), zsum, len(zopaths), zosum,
+         len(vfiles), hashlib.md5(''.join(md5(os.path.join(ROOT, f)) for f in vfiles).encode('utf-8')).hexdigest(),
+         '\n'.join(zpaths + zopaths + vfiles))
     with io.open(os.path.join(ROOT, 'offline.appcache'), 'w', encoding='utf-8', newline='\n') as fp:
         fp.write(manifest)
     print('できました ＝ index.html（%d バイト・はんすう %d・md5 %s）・offline.appcache' % (os.path.getsize(out), ver, md5(out)))

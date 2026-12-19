@@ -279,6 +279,7 @@ button.zcard.press{-webkit-box-shadow:0 1px 0 var(--ki-d); box-shadow:0 1px 0 va
   .qbar #play-back{float:left; margin-right:8px;}
   .qbar #play-level{font-size:0.63rem; margin-top:15px;}
   .qbar #play-no{display:none;}
+  .qbar #say-btn{float:right; margin-left:8px;}
   .qbar #hint-btn{float:right; min-height:56px; padding:8px 20px 12px; font-size:0.83rem; background:var(--ki); color:var(--on-ki);}
   .qbar .tbarw{float:right; width:240px; margin:14px 14px 0 0;}
   .qbar .tbar{margin:0;}
@@ -423,17 +424,18 @@ window.onerror = function (msg, src, line, col) {
   <div class="qbar">
     <button id="play-back" class="sub small" data-ic="back">やめる</button>
     <span id="play-dots"></span><span id="play-level"></span><span id="play-no"></span>
+    <button id="say-btn" class="small" data-ic="sound">もういちど きく</button>
     <button id="hint-btn" data-ic="hint">ヒント</button>
     <div id="tbarw" class="tbarw" style="display:none"><div id="tbar" class="tbar"><div id="tbar-fill" class="tbar-fill"></div><span id="tbar-txt" class="tbar-txt"></span></div></div>
   </div>
   <div class="qbox">
-    <div id="q-text" class="qtext"></div>
+    <div id="q-text" class="qtext" style="display:none"></div>
     <div class="qrow">
       <div><canvas id="q-before" width="200" height="200"></canvas><div id="q-count" class="qcount"></div></div>
       <div id="q-arrow"></div>
       <div id="q-after-wrap" style="display:none"><div class="qlabel">まわした あと</div><canvas id="q-after" width="200" height="200"></canvas></div>
     </div>
-    <div id="q-mark-note" class="note"></div>
+    <div id="q-mark-note" class="note" style="display:none"></div>
   </div>
   <div id="choices" class="choices"></div>
   <div id="msg" class="msg"></div>
@@ -490,6 +492,7 @@ window.onerror = function (msg, src, line, col) {
     <div class="snd-row"><label>おと
       <select id="grown-snd"><option value="on">あり</option><option value="off">なし</option></select>
     </label> <button id="grown-snd-test" class="small">音のためし</button></div>
+    <label>もんだいの こえ <select id="grown-voice"><option value="on">アプリの こえ（きいて まる と おなじ）</option><option value="off">おとなが よむ（画面の 下に 文が でる）</option></select></label>
     <p class="note"><span id="grown-snd-res"></span>おとが 出ないときは、iPad の 音量と 消音（ミュート）を 確かめてください。</p>
     <p><button id="grown-save" class="small">ほぞんして もどる</button> <button id="grown-zukan-all" class="sub small">ずかんの絵を全部見る（親用）</button></p>
     <table id="grown-table"></table>
@@ -668,6 +671,214 @@ window.onerror = function (msg, src, line, col) {
 
   global.KU = KU;
 })(window);
+</script>
+<script>
+/* KVOICE 1 = 息子向けアプリ 共通の こえ（きいて まる の こえ＝VOICEVOX もち子さん・0.8倍・この Mac の 中で 作った 録音）
+   正本＝vault 30_generated/governance/cc_harness/kid_app/voice_kit/kvoice.js。各アプリは src/ へ そのまま 写す（check_all が md5 を 照合）。
+   しくみ＝きいて まる の KM.voice を 写した もの（A: audio 要素 → A2: XHR＋WebAudio へ 1回だけ 切りかえ → だめなら おとなの 帯）。
+   文 → ファイル の 表 KV.MAP は 組み立てが src/voice_map.js から 埋め込む（make_voice.py が 作る）。
+   使い方＝KV.attach(snd)＝アプリの snd（ctx・on・voice を 持つ）に say(文 または 文の 配列, おわり)・hush() を 付ける。ES5 だけ。 */
+(function (global) {
+  'use strict';
+  var KV = global.KV || {};
+  global.KV = KV;
+  KV.VERSION = 1;
+  KV.MAP = KV.MAP || {};
+  KV.miss = [];          /* 表に 無かった 文（自己点検が 0件を 見る） */
+  KV.calls = 0;          /* say が 呼ばれた 回数（自己点検用） */
+  KV.last = [];          /* さいごに 読もうと した 文（自己点検用） */
+  var snd = null;
+  var v = { el: null, busy: null, a2s: [], unlocked: false, stat: 'まだ', lastErr: '', a2calls: 0, seq: 0 };
+  KV.v = v;
+
+  function audioClass() { return global.AudioContext || global.webkitAudioContext || null; }
+  function silentWav() {
+    var n = 2000, len = n * 2, h, i;
+    function u32(x) { return String.fromCharCode(x & 255, (x >> 8) & 255, (x >> 16) & 255, (x >> 24) & 255); }
+    function u16(x) { return String.fromCharCode(x & 255, (x >> 8) & 255); }
+    h = 'RIFF' + u32(36 + len) + 'WAVE' + 'fmt ' + u32(16) + u16(1) + u16(1) + u32(8000) + u32(16000) + u16(2) + u16(16) + 'data' + u32(len);
+    for (i = 0; i < len; i++) { h += String.fromCharCode(0); }
+    return 'data:audio/wav;base64,' + global.btoa(h);
+  }
+  function wake(ctx) {
+    var p;
+    try {
+      if (ctx && ctx.state && ctx.state !== 'running' && ctx.resume) {
+        p = ctx.resume();
+        if (p && typeof p.then === 'function') { p.then(function () {}, function () {}); }
+      }
+    } catch (e) { /* 鳴らなくても つかえる */ }
+  }
+  /* 文を 表の 鍵に そろえる（前後の 空白を 取る・空白の 続きを 1つに） */
+  function norm(t) { return String(t == null ? '' : t).replace(/[\s\u3000]+/g, ' ').replace(/^ | $/g, ''); }
+  KV.norm = norm;
+  KV.file = function (t) { var k = norm(t); return Object.prototype.hasOwnProperty.call(KV.MAP, k) ? KV.MAP[k] : null; };
+  KV.has = function (t) { return KV.file(t) !== null; };
+
+  /* ---------- おとなの 帯（こえが 鳴らせない ときだけ 文を 出す＝子の 画面には 問題文を 出さない） ---------- */
+  function band() {
+    var d = global.document, b;
+    if (!d || !d.body) { return null; }
+    b = d.getElementById('kv-band');
+    if (!b) {
+      b = d.createElement('div'); b.id = 'kv-band';
+      b.setAttribute('style', 'display:none;position:fixed;left:0;right:0;bottom:0;z-index:9000;background:#fff8e1;color:#333;border-top:2px solid #E69F00;' +
+        'font-size:15px;line-height:1.4;padding:6px 84px 6px 10px;font-weight:normal;');
+      b.innerHTML = '<span id="kv-band-t"></span><span id="kv-band-x" style="position:absolute;right:8px;top:4px;padding:2px 10px;border:1px solid #999;border-radius:4px;background:#fff;">とじる</span>';
+      d.body.appendChild(b);
+      d.getElementById('kv-band-x').onclick = function () { b.style.display = 'none'; };
+    }
+    return b;
+  }
+  KV.showBand = function (texts) {
+    var b = band(), t;
+    if (!b) { return; }
+    t = global.document.getElementById('kv-band-t');
+    t.textContent = 'おとなの ひとへ（よんで あげてください）: ' + texts.join(' ');
+    b.style.display = 'block';
+  };
+  KV.hideBand = function () { var b = global.document && global.document.getElementById('kv-band'); if (b) { b.style.display = 'none'; } };
+
+  /* ---------- 鳴らす しくみ（きいて まる の KM.voice と 同じ） ---------- */
+  function stopWatch(w) { if (w.t) { global.clearTimeout(w.t); w.t = null; } }
+  function stopA2All() {
+    var i;
+    for (i = 0; i < v.a2s.length; i++) { try { if (v.a2s[i] && v.a2s[i].stop) { v.a2s[i].stop(0); } } catch (e) { /* なくても */ } }
+    v.a2s = [];
+  }
+  function quiet() {
+    try { if (v.el) { v.el.onended = null; v.el.onerror = null; v.el.onplaying = null; v.el.ontimeupdate = null; v.el.pause(); } } catch (e) { /* なくても */ }
+  }
+  KV.unlock = function () {
+    var p;
+    try {
+      if (!v.el && global.Audio) { v.el = new global.Audio(); v.el.preload = 'auto'; }
+      if (v.el && !v.unlocked && !v.busy) {
+        v.el.src = silentWav();
+        p = v.el.play();
+        if (p && typeof p.then === 'function') { p.then(function () { v.unlocked = true; }, function () {}); } else { v.unlocked = true; }
+      }
+    } catch (e) { v.lastErr = String(e); }
+  };
+  KV.stop = function () {
+    try { if (v.busy) { stopWatch(v.busy); v.busy.dead = true; v.busy = null; } } catch (e0) { /* なくても */ }
+    quiet(); stopA2All();
+  };
+  function play1(src, onEnd, onFail) {
+    var w = { dead: false, t: null, started: false, a2: false }, el = v.el, p, finished = false;
+    function done(ok, why) {
+      if (w.dead || finished) { return; }
+      finished = true; stopWatch(w); if (v.busy === w) { v.busy = null; }
+      if (ok) { v.stat = 'なった ' + src; if (onEnd) { onEnd(); } } else { v.lastErr = why; v.stat = 'ならせない ' + why; if (onFail) { onFail(why); } }
+    }
+    function toA2() { if (w.dead || w.a2) { return; } w.a2 = true; playA2(src, w, done); }
+    KV.stop();
+    v.busy = w;
+    if (!el) { toA2(); return; }
+    try {
+      el.onended = function () { done(true); };
+      el.onerror = function () { toA2(); };
+      el.onplaying = function () { w.started = true; stopWatch(w); };
+      el.ontimeupdate = function () { if (el.currentTime > 0) { w.started = true; stopWatch(w); } };
+      el.src = src;
+      try { el.load(); } catch (e1) { /* なくても */ }
+      p = el.play();
+      if (p && typeof p.then === 'function') { p.then(function () {}, function () { if (!w.started) { toA2(); } }); }
+      w.t = global.setTimeout(function () { if (!w.started && !w.dead && !(el.currentTime > 0)) { toA2(); } }, 2500);
+    } catch (e) { toA2(); }
+  }
+  function playA2(src, w, done) {
+    var AC = audioClass(), x, ctx;
+    if (w.dead) { return; }
+    v.a2calls++;
+    stopWatch(w); quiet();
+    try {
+      if (!AC || !global.XMLHttpRequest) { done(false, 'A2 なし'); return; }
+      ctx = (snd && snd.ctx) || new AC(); if (snd) { snd.ctx = ctx; } wake(ctx);
+      x = new global.XMLHttpRequest();
+      x.open('GET', src, true); x.responseType = 'arraybuffer';
+      x.onreadystatechange = function () {
+        if (x.readyState !== 4 || w.dead) { return; }
+        if (x.status !== 200 && x.status !== 0) { done(false, 'A2 よめない ' + x.status); return; }
+        try {
+          ctx.decodeAudioData(x.response, function (buf) {
+            var s;
+            if (w.dead) { return; }
+            try {
+              s = ctx.createBufferSource(); s.buffer = buf; s.connect(ctx.destination);
+              s.onended = function () { done(true); };
+              v.a2s.push(s);
+              if (s.start) { s.start(0); } else { s.noteOn(0); }
+              w.started = true;
+              w.t = global.setTimeout(function () { if (!w.dead) { done(true); } }, buf.duration * 1000 + 300);
+            } catch (e2) { done(false, 'A2 ' + e2); }
+          }, function () { done(false, 'A2 ほどけない'); });
+        } catch (e3) { done(false, 'A2 ' + e3); }
+      };
+      x.send(null);
+    } catch (e) { done(false, 'A2 ' + e); }
+  }
+
+  /* say(文 または 文の配列, おわり)＝順に 読む。表に 無い 文・鳴らせない ときは 帯に 出す。
+     音か こえが「なし」（snd.on=false か snd.voice=false）のときは おとなが 読む＝帯に 文を 出す（きいて まる の「おとなが よむ」と 同じ） */
+  KV.say = function (texts, onEnd) {
+    var list = [], i, k, my;
+    if (Object.prototype.toString.call(texts) !== '[object Array]') { texts = [texts]; }
+    for (i = 0; i < texts.length; i++) { k = norm(texts[i]); if (k) { list.push(k); } }
+    KV.calls++; KV.last = list.slice(0);
+    for (i = 0; i < list.length; i++) { if (!KV.has(list[i])) { KV.miss.push(list[i]); } }
+    KV.stop(); KV.hideBand();
+    v.seq++; my = v.seq;
+    if (snd && (!snd.on || snd.voice === false)) { if (list.length) { KV.showBand(list); } if (onEnd) { onEnd(); } return false; }
+    if (snd && snd.ctx) { wake(snd.ctx); }
+    (function next(j) {
+      var f;
+      if (my !== v.seq) { return; }
+      if (j >= list.length) { if (onEnd) { onEnd(); } return; }
+      f = KV.file(list[j]);
+      if (!f) { KV.showBand(list.slice(j)); if (onEnd) { onEnd(); } return; }
+      play1(f, function () { next(j + 1); }, function () { KV.showBand(list.slice(j)); if (onEnd) { onEnd(); } });
+    })(0);
+    return true;
+  };
+  KV.hush = function () { v.seq++; KV.stop(); };
+
+  /* アプリの snd に つなぐ＝snd.say / snd.hush を この こえに 置きかえる。タッチで 起こす */
+  KV.attach = function (s) {
+    var d = global.document;
+    snd = s;
+    s.say = function (t, onEnd) { return KV.say(t, onEnd); };
+    s.hush = function () { KV.hush(); };
+    try {
+      if (d && d.addEventListener) {
+        d.addEventListener('touchend', KV.unlock, false);
+        d.addEventListener('click', KV.unlock, false);
+      }
+    } catch (e) { /* なくても */ }
+    return s;
+  };
+})(typeof window !== 'undefined' ? window : this);
+</script>
+<script>
+/* KVOICE の 表（文 → こえの ファイル）。make_voice.py が 作る・手で 直さない。文 15 */
+window.KV = window.KV || {};
+window.KV.MAP = {
+"●が ついている えを よく みてね": "a/v_a6e94c4661.m4a",
+"えの ばしょと むきを ぜんぶ みてね": "a/v_8dd29341ac.m4a",
+"なんかい まわしたかな？": "a/v_f49f23d487.m4a",
+"ひだりに 1かい まわすと どれ？": "a/v_a3c1d64b44.m4a",
+"ひだりに 2かい まわすと どれ？": "a/v_b2789a97ec.m4a",
+"みぎに 1かい まわすと どれ？": "a/v_c8003526cd.m4a",
+"みぎに 2かい まわすと どれ？": "a/v_fa4bc90498.m4a",
+"みぎに 3かい まわすと どれ？": "a/v_326751d1fb.m4a",
+"やじるしの ほうに 1かい まわすと どれ？": "a/v_a7ae84ea6e.m4a",
+"やじるしの ほうに 1かい まわすと、●の えは どれ？": "a/v_8c56076c21.m4a",
+"やじるしの ほうに 1かい まわすと、どれに なる？": "a/v_80a8d7c655.m4a",
+"やじるしの ほうに 2かい まわすと どれ？": "a/v_3a371fa8af.m4a",
+"やじるしの ほうに 2かい まわすと、どれに なる？": "a/v_969ab837be.m4a",
+"やじるしの ほうに 3かい まわすと どれ？": "a/v_ffe40a1da1.m4a",
+"やじるしの ほうに 3かい まわすと、どれに なる？": "a/v_aeb70789bf.m4a"
+};
 </script>
 <script>
 /* ずかんの つながり（zlink.js・古い Safari で動く書き方だけ）
@@ -1112,7 +1323,7 @@ window.onerror = function (msg, src, line, col) {
 
   var KZ = {};
   /* このファイルを直したら この数字を +1 する。version.txt にも同じ数字を書く（build_app.py が照合する） */
-  KZ.APP_VERSION = 14;
+  KZ.APP_VERSION = 15;
   KZ.SCHEMA = 1;          /* 端末内保存の形。変えると古い記録は捨てて作り直す */
   KZ.STORE_KEY = 'kurukuru_zukei_v1';
   /* ずかんの つながり（zlink.js・6本 共通）での アプリ名。控え（S.zl）と つなぐ設定（S.zlOn）は 上の きろくの 中に 置く（K29） */
@@ -1948,6 +2159,30 @@ window.onerror = function (msg, src, line, col) {
     return (q.dir === 'migi' ? 'みぎに ' : 'ひだりに ') + t + ' まわすと どれ？';
   }
   KZ.questionText = questionText;
+  /* もんだいの 添え書き（問題の 一部）＝画面に 出さず、問題文の すぐ あとに こえで 読む（v15） */
+  function markNote(q) { return q.type === 'toka' ? '●が ついている えを よく みてね' : (q.type === 'card' ? 'えの ばしょと むきを ぜんぶ みてね' : ''); }
+  KZ.markNote = markNote;
+
+  /* ================= こえの 一覧（v15）＝読む 文の 全部。tools/voice_list.html → make_voice.py が 録音する =================
+     問題文は 画面に 出さず、きいて まる の こえ（KVOICE）で 読む（しげ指示 12/19）。ここに 無い 文は 自己点検が FAIL に する */
+  function voiceTexts() {
+    var out = [], seen = {}, lvl, lv, i, mv;
+    function add(t) { if (t && !seen[t]) { seen[t] = true; out.push(t); } }
+    for (lvl = 1; lvl <= 3; lvl++) {
+      lv = LEVELS[lvl];
+      if (lv.countQ > 0) { add(questionText({ type: 'count' })); }
+      for (i = 0; i < lv.moves.length; i++) {
+        mv = lv.moves[i];
+        add(questionText({ type: 'turn', dir: mv[0], times: mv[1], wording: 'dir' }));
+        if (lvl !== 1) { add(questionText({ type: 'turn', dir: mv[0], times: mv[1], wording: 'yajirushi' })); }
+        if (lv.tokaQ > 0) { add(questionText({ type: 'toka', dir: mv[0], times: mv[1] })); }
+        if (lv.cardQ > 0) { add(questionText({ type: 'card', dir: mv[0], times: mv[1] })); }
+      }
+    }
+    add(markNote({ type: 'toka' })); add(markNote({ type: 'card' }));
+    return out;
+  }
+  KZ.voiceTexts = voiceTexts;
 
   /* まわる やじるしの 絵（SVG の文字列・絵文字は使わない）。
      1こ＝90度（まるの 4ぶんの1）。うすい おうぎ形で「4ぶんの1 まわる」を見せ、
@@ -2090,6 +2325,11 @@ window.onerror = function (msg, src, line, col) {
       return true;
     } catch (e) { return false; }
   };
+  /* よみあげ＝きいて まる の こえ（KVOICE・録音・v15・しげ指示 12/19）。snd.voice=false＝おとなが よむ（画面の 下に 文の 帯）。
+     KV が 無い（自己点検で app.js だけ 読んだ）ときは 何も しない */
+  snd.say = function () { return false; };
+  snd.hush = function () {};
+  if (global.KV && global.KV.attach) { global.KV.attach(snd); }
 
   /* ================= きろく（端末内保存） ================= */
   function freshState() {
@@ -2542,6 +2782,20 @@ window.onerror = function (msg, src, line, col) {
     ok(rankOf(0) === 'くるくる みならい' && rankOf(20) === 'くるくる なかま' && rankOf(250) === 'くるくる たつじん', 'T5 かんむり');
     ok(nextRankAt(0) === 20 && nextRankAt(200) === null, 'T5 つぎの かんむり');
     ok(questionText({ type: 'turn', dir: 'hidari', times: 2, wording: 'dir' }) === 'ひだりに 2かい まわすと どれ？', 'T5 もんだい文');
+    /* K34 こえ＝出る 問題文と 添え書きが 全部 こえの 一覧に ある（一覧に 無い 文は 録音が 無く 読めない） */
+    (function () {
+      var vt = voiceTexts(), set = {}, miss = [], n = 0, gi, lv, r, qq, t;
+      for (gi = 0; gi < vt.length; gi++) { set[vt[gi]] = true; }
+      for (lv = 1; lv <= 3; lv++) {
+        for (r = 0; r < 300; r++) {
+          qq = makeQuestion(lv); n++;
+          t = questionText(qq); if (!set[t] && miss.length < 5) { miss.push(t); }
+          t = markNote(qq); if (t && !set[t] && miss.length < 5) { miss.push(t); }
+        }
+      }
+      ok(miss.length === 0, 'K34 こえ 問題文が 全部 一覧に ある（' + n + 'もん・一覧 ' + vt.length + '・なし ' + miss.join(' / ') + '）');
+      out.push('K34 こえの 一覧 ' + vt.length + ' 文・' + n + 'もんで 照合');
+    })();
     ok(arrowSvg('hidari').indexOf('scale(-1,1)') > 0 && arrowSvg('migi').indexOf('scale(-1,1)') < 0, 'T5 やじるしの向き');
     /* やじるし＝4ぶんの1（90度）の 弧。大きい弧（180度より大きい）の しるし「1 1」を 使わない */
     ok(arrowSvg('migi').indexOf('A 16 16 0 0 1') > 0 && arrowSvg('migi').indexOf(' 0 1 1 ') < 0, 'T6 やじるしは 90度の 弧');
@@ -2660,6 +2914,31 @@ window.onerror = function (msg, src, line, col) {
     if (band) { band.style.display = 'none'; }
     if (f30 === 0) { keys.push('K30'); }
 
+    /* K34 こえ（v15）＝問題文と 添え書きは 画面に 出さず、きいて まる の こえ（KV）で 読む。表に 無い 文は 0 */
+    (function () {
+      var KV = global.KV, f34 = 0, sd, qt, nt, okOne, nNote = 0, nAll = 0, lvId;
+      function ok34(c, label) { ok(c, label, 34); if (!c) { f34++; } }
+      ok34(!!KV && !!KV.attach && snd.say !== undefined, 'K34 こえの しくみが ある');
+      if (KV) { KV.miss = []; }
+      for (sd = 1; sd <= 12; sd++) {
+        lvId = 'lv-' + (1 + (sd % 3));
+        KZ.seed(sd); doc.getElementById(lvId).click(); KZ.seed(null);
+        qt = doc.getElementById('q-text').textContent; nt = doc.getElementById('q-mark-note').textContent;
+        okOne = !!KV && qt !== '' && KV.last[0] === qt && (nt ? KV.last[1] === nt && KV.last.length === 2 : KV.last.length === 1);
+        ok34(okOne, 'K34 もんだいぶんを こえで よむ ' + lvId + '（' + (KV ? KV.last.join(' / ') : 'KV なし') + '）');
+        ok34(doc.getElementById('q-text').offsetHeight === 0 && doc.getElementById('q-mark-note').offsetHeight === 0, 'K34 もんだいぶんは がめんに ださない');
+        if (nt) { nNote++; }
+        nAll++;
+        doc.getElementById('play-back').click();
+      }
+      ok34(nNote > 0, 'K34 そえがきも よむ（' + nNote + ' かい）');
+      ok34(!!KV && KV.miss.length === 0, 'K34 ひょうに ない ぶん 0（' + (KV ? KV.miss.slice(0, 3).join(' / ') : '') + '）');
+      ok34(!!doc.getElementById('say-btn') && !!doc.getElementById('grown-voice'), 'K34 もういちど きく と おとなの せってい');
+      if (KV) { KV.hush(); KV.hideBand(); }
+      lines.push('K34 こえ よんだ かいすう ' + (KV ? KV.calls : 0) + '・ためした もんだい ' + nAll + '・そえがき ' + nNote + '・ひょうの ぶん ' + (KV ? Object.keys(KV.MAP).length : 0));
+      if (f34 === 0) { keys.push('K34'); }
+    })();
+
     /* ZL＝ずかんの つながり（v10）。P10＝パソコンの 検査からは あつめばへ 何も 送らない（開いた ときの 同期は もう 呼ばれている） */
     ok(!!doc.getElementById('grown-zl') && doc.getElementById('grown-zl').getElementsByTagName('option').length === 2, 'ZL おとなのひと に つなぐ の 切りかえ（じどう・この端末も）', 'zl');
     ok(doc.querySelectorAll('script[src*="script.google.com"]').length === 0, 'ZL パソコンの 検査からは あつめばへ 何も 送らない（差し込み=' + doc.querySelectorAll('script[src*="script.google.com"]').length + '）', 'zl');
@@ -2715,7 +2994,7 @@ window.onerror = function (msg, src, line, col) {
     var ids = ['scr-home', 'scr-play', 'scr-result', 'scr-zukan', 'scr-grown'], i;
     for (i = 0; i < ids.length; i++) { el(ids[i]).style.display = (ids[i] === 'scr-' + id) ? 'block' : 'none'; }
     screen = id;
-    if (id !== 'play') { stopTimer(); }
+    if (id !== 'play') { stopTimer(); try { KZ.snd.hush(); if (global.KV && global.KV.hideBand) { global.KV.hideBand(); } } catch (eh) { /* なくても */ } }   /* あそぶ 画面を 出たら こえと おとなの 帯を 止める */
     if (id === 'home') { checkUpdate(); reloadIfIdle(); }
     global.scrollTo(0, 0);
   }
@@ -2763,7 +3042,7 @@ window.onerror = function (msg, src, line, col) {
     KZ.paintCanvas(el('q-before'), q.type === 'count' ? q.before : { base: q.base, mirror: 0, rot: 0 }, 0);
     el('q-after-wrap').style.display = isCount ? 'block' : 'none';
     if (isCount) { KZ.paintCanvas(el('q-after'), q.after, 0); }
-    setText(el('q-mark-note'), q.type === 'toka' ? '●が ついている えを よく みてね' : (q.type === 'card' ? 'えの ばしょと むきを ぜんぶ みてね' : ''));
+    setText(el('q-mark-note'), KZ.markNote(q));   /* 問題文と 添え書きは 画面に 出さない（display:none）＝こえで 読む（v15） */
     setText(el('q-count'), '');
     /* えらぶ */
     box.innerHTML = '';
@@ -2786,6 +3065,15 @@ window.onerror = function (msg, src, line, col) {
     el('next-btn').style.display = 'none';
     el('hint-btn').style.display = (q.type === 'count') ? 'none' : 'inline-block';
     startTimer(KZ.timeFor(q));
+    sayQ();
+  }
+  /* 問題文（と 添え書き）を きいて まる の こえで 読む（しげ指示 12/19）。こえが 出せない ときは KV が おとなの 帯を 出す */
+  function sayQ() {
+    var q = G && G.qs[G.idx], t;
+    if (!q) { return; }
+    t = [KZ.questionText(q)];
+    if (KZ.markNote(q)) { t.push(KZ.markNote(q)); }
+    KZ.snd.say(t);
   }
 
   /* ================= 制限時間（へっていく ぼう・ちえの もり と おなじ しくみ）================= */
@@ -3120,6 +3408,7 @@ window.onerror = function (msg, src, line, col) {
     el('grown-name').value = S.name || '';
     el('grown-per').value = String(S.perRound);
     el('grown-snd').value = (S.sound === false) ? 'off' : 'on';
+    el('grown-voice').value = (S.voice === false) ? 'off' : 'on';
     el('grown-zl').value = (S.zlOn === true) ? 'on' : 'auto';
     for (i = 1; i <= 3; i++) {
       rows += '<tr><td>' + KZ.LEVELS[i].name + '</td><td>' + S.lv[i].rounds + '</td><td>' + S.lv[i].q + '</td><td>' + S.lv[i].ok + '</td></tr>';
@@ -3190,7 +3479,8 @@ window.onerror = function (msg, src, line, col) {
     on('zukan-back', function () { closeBig(); Z.all = false; renderHome(); show('home'); });
     on('zb-close', closeBig);
     el('zukan-big').onclick = function (ev) { if ((ev.target || ev.srcElement) === el('zukan-big')) { closeBig(); } };   /* まわりの くらい ところを タップ＝とじる */
-    on('play-back', function () { stopAnim(); renderHome(); show('home'); });
+    on('play-back', function () { stopAnim(); try { KZ.snd.hush(); } catch (eh) { /* なくても */ } renderHome(); show('home'); });
+    on('say-btn', sayQ);
     on('next-btn', onNext);
     on('hint-btn', onHint);
     on('res-again', function () { startRound(G.level); });
@@ -3215,8 +3505,8 @@ window.onerror = function (msg, src, line, col) {
     on('grown-save', function () {
       S.name = String(el('grown-name').value || '').slice(0, 8);
       S.perRound = parseInt(el('grown-per').value, 10) === 10 ? 10 : 5;
-      S.sound = el('grown-snd').value !== 'off';
-      KZ.snd.on = S.sound;
+      S.sound = el('grown-snd').value !== 'off'; S.voice = el('grown-voice').value !== 'off';
+      KZ.snd.on = S.sound; KZ.snd.voice = S.voice;
       if (!S.sound && KZ.snd.keep) { try { KZ.snd.keep.pause(); } catch (ep) { /* つぎの タッチで もどる */ } }
       S.zlOn = el('grown-zl').value === 'on';
       KZ.saveState(S); renderHome(); show('home');
@@ -3228,8 +3518,8 @@ window.onerror = function (msg, src, line, col) {
     }, false);
     on('reset-1', function () { el('reset-2').style.display = 'inline-block'; });
     on('reset-2', function () {
-      var keep = { name: S.name, perRound: S.perRound, sound: S.sound, zlOn: S.zlOn };
-      S = KZ.freshState(); S.name = keep.name; S.perRound = keep.perRound; S.sound = keep.sound;
+      var keep = { name: S.name, perRound: S.perRound, sound: S.sound, voice: S.voice, zlOn: S.zlOn };
+      S = KZ.freshState(); S.name = keep.name; S.perRound = keep.perRound; S.sound = keep.sound; S.voice = keep.voice;
       if (keep.zlOn === true) { S.zlOn = true; }   /* ずかんの つながりの 設定は 子の きろくでは ない＝のこす */
       KZ.saveState(S); renderGrown(); setText(el('grown-ver'), 'きろくを けしました');
     });
@@ -3255,7 +3545,7 @@ window.onerror = function (msg, src, line, col) {
     KZ.pressFeel(doc);
     if (ku('decorate')) { global.KU.decorate(); }   /* ボタンの 絵（data-ic）。字は 変えない */
     /* おと＝さいしょの タッチで おこす。ボタンを おしたら「ぽっ」 */
-    KZ.snd.on = (S.sound !== false);
+    KZ.snd.on = (S.sound !== false); KZ.snd.voice = (S.voice !== false);
     doc.addEventListener('touchend', function () { KZ.snd.unlock(); }, false);
     doc.addEventListener('click', function (ev) {
       KZ.snd.unlock();
