@@ -39,6 +39,7 @@
   /* ================= あそぶ ================= */
   function startRound(level) {
     var i, qs = [];
+    freshen();   /* 始める 前に 新しい 記録が ないか 読みなおす（12/21） */
     for (i = 0; i < S.perRound; i++) { qs.push(KZ.makeQuestion(level)); }
     G = { level: level, qs: qs, idx: 0, ok: 0, firstOk: 0, leaves: 0, tries: 0, done: false, events: [] };
     S.lastLevel = level; KZ.saveState(S);
@@ -440,6 +441,8 @@
      つながりの 行は 見出しの「つなぐ」の 下＝版の 行に 足すと 3行に なり 1画面を はみ出す（v10 実測 677px） */
   function grownVer() {
     setText(el('grown-ver'), 'はんすう ' + KZ.APP_VERSION + '・はっぱ ' + S.total + '・ずかん ' + S.zukan.length + '（' + zCount() + '／' + KZ.zukanAll().length + '）');
+    if (refetch || KZ.saveBlocked) { setText(el('grown-ver'), el('grown-ver').textContent + '・きろくを よみなおした ' + refetch + 'かい・うわがきを とめた ' + (KZ.saveBlocked || 0) + 'かい'); }
+    setText(el('grown-off'), offText());
     setText(el('grown-zl-stat'), 'ずかんの つながり ' + (global.ZL ? global.ZL.stat : 'なし'));
   }
   var holdTimer = null;
@@ -474,6 +477,41 @@
   function reloadIfIdle() {
     if (!cacheReady || screen !== 'home') { return; }
     cacheReady = false; global.location.reload();
+  }
+  /* 通信なしの じゅんび（K16・12/21 しげ「オフラインでひらけるための読み込みの数値」）＝端末へ しまえたかを 数つきで おとなのひと に出す。
+     パソコンでは確かめられない（今のブラウザに しくみが無い）ので、実機で見る入口。わけを はなそう と 同じ 形に 数を 足した */
+  var OFF_NAME = ['まだ しまっていない', 'しまいおわり＝つうしん なしで ひらける', 'あたらしい はんが あるか たしかめている', 'しまっている とちゅう', 'あたらしい はんを しまいおわり＝はじめの がめんで いれかわる', 'いちらんが みつからない'];
+  var off = { err: false, loaded: 0, total: 0, done: false };
+  function offText() {
+    var ac = global.applicationCache, st = -1, n = '';
+    if (!ac) { return 'つうしん なしの じゅんび：この たんまつに しまう しくみが ない'; }
+    try { st = ac.status; } catch (e) { st = -1; }
+    if (off.total) { n = '（' + Math.min(off.loaded, off.total) + '／' + off.total + ' ファイル・' + Math.floor(Math.min(off.loaded, off.total) * 100 / off.total) + '％）'; }
+    return 'つうしん なしの じゅんび：' + (OFF_NAME[st] || 'わからない') + ((st === 3 || off.done) ? n : '') + (off.err ? '・しまえなかった（つうしんか ようりょう）。つうしんの ある ところで ひらきなおす' : '');
+  }
+  function showOff() { if (screen === 'grown') { setText(el('grown-off'), offText()); } }
+  KZ.offText = offText;
+  function watchOff() {
+    var ac = global.applicationCache;
+    if (!ac || !ac.addEventListener) { return; }
+    ac.addEventListener('checking', function () { showOff(); }, false);
+    ac.addEventListener('downloading', function () { off.err = false; off.done = false; off.loaded = 0; showOff(); }, false);
+    ac.addEventListener('progress', function (ev) { off.err = false; off.loaded = ev && ev.loaded ? ev.loaded : off.loaded + 1; off.total = ev && ev.total ? ev.total : off.total; showOff(); }, false);
+    ac.addEventListener('error', function () { off.err = true; showOff(); }, false);
+    ac.addEventListener('cached', function () { off.err = false; off.done = true; off.loaded = off.total; showOff(); }, false);
+    ac.addEventListener('updateready', function () { off.err = false; off.done = true; off.loaded = off.total; showOff(); }, false);
+    ac.addEventListener('noupdate', function () { off.err = false; showOff(); }, false);
+  }
+  /* きろくの よみなおし（12/21 しげ「再起動したときに レベルが リセットされて やさしい に なっている ことが ある。再度起動すると もとに 戻る」）。
+     原因は 実機で 未確定（推測＝開いた しゅんかんに 端末の 記録が まだ 読めず、はじめの 記録で 始まった）。
+     そこで 開いて 少し あと・画面に もどった とき・あそびを 始める ときに 読みなおし、保存の 時刻が 新しい 記録なら そちらへ 切りかえる */
+  var refetch = 0;
+  function freshen() {
+    var s2 = null;
+    if (screen !== 'home') { return; }
+    try { s2 = KZ.loadState(); } catch (e) { return; }
+    if (!s2 || !((s2.saved || 0) > (S.saved || 0) || (!S.saved && (s2.total || 0) > (S.total || 0)))) { return; }
+    S = s2; refetch++; renderHome();
   }
   function watchCache() {
     var ac = global.applicationCache;
@@ -536,7 +574,7 @@
     on('reset-1', function () { el('reset-2').style.display = 'inline-block'; });
     on('reset-2', function () {
       var keep = { name: S.name, perRound: S.perRound, sound: S.sound, voice: S.voice, zlOn: S.zlOn };
-      S = KZ.freshState(); S.name = keep.name; S.perRound = keep.perRound; S.sound = keep.sound; S.voice = keep.voice;
+      S = KZ.freshState(); S.saved = (new Date()).getTime(); S.name = keep.name; S.perRound = keep.perRound; S.sound = keep.sound; S.voice = keep.voice;
       if (keep.zlOn === true) { S.zlOn = true; }   /* ずかんの つながりの 設定は 子の きろくでは ない＝のこす */
       KZ.saveState(S); renderGrown(); setText(el('grown-ver'), 'きろくを けしました');
     });
@@ -570,6 +608,10 @@
     }, false);
     tidyUrl();
     watchCache();
+    global.setTimeout(freshen, 700); global.setTimeout(freshen, 2500); global.setTimeout(freshen, 6000);
+    doc.addEventListener('visibilitychange', function () { if (!doc.hidden) { freshen(); } }, false);
+    global.addEventListener('pageshow', function () { freshen(); }, false);
+    watchOff();
     renderHome();
     show('home');
     zlSync();   /* ずかんの つながり＝開いた とき 1回（つながない 端末では 何も しない） */
