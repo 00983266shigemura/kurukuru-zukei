@@ -50,7 +50,7 @@ def main():
         sys.exit('✕ zlink.js は app.js より前に置く（app.js が 読みこむ ときに ZL.OTHER を 使う）')
     # 共通の 見た目（KIDUI・v14）＝正本 vault 30_generated/governance/cc_harness/kid_app/ui_kit/ を そのまま 写した もの（md5 の 照合は check_all）
     kcss = read(os.path.join(ROOT, 'src', 'kidui.css'))
-    kjs = read(os.path.join(ROOT, 'src', 'kidui.js'))
+    kjs = read(os.path.join(ROOT, 'src', 'kidui.js')) + read(os.path.join(ROOT, 'src', 'again.js'))   # again.js＝まちがえたとき の 共通部品（12/26）
     if tpl.count('/*KIDUI_CSS*/') != 1 or tpl.count('<!--KIDUI_JS-->') != 1:
         sys.exit('✕ template.html の KIDUI の 埋め込み印が1つずつではありません')
     if '</style' in kcss or '</script' in kjs:

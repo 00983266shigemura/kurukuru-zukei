@@ -1,8 +1,8 @@
 <!DOCTYPE html>
 <!-- くるくる ずけい ── 制限時間の 検査（CCが使う。tools/check_all.zsh から よぶ・無音の複製で・ブラウザの 仮想の時計で 本当に 時間を すすめる）
-     (1) 問題を出すと ぼうが 出て、レベルの 秒数で へっていく  (2) じかんぎれ 1回目＝「じかんだよ」＋ぼうが もどる・つぎへ は 出ない
-     (3) 2回目＝こたえが 出て 止まり、まわる ようすの あとに つぎへ  (4) つぎの 問題で また 動き、正解で 止まる
-     (5) まちがい 1回の あとの じかんぎれ＝こたえ  (6) 半分で だいだい・4分の1で しゅ＋「！」  (7) やめる で 止まる -->
+     (1) 問題を出すと ぼうが 出て、レベルの 秒数で へっていく  (2) じかんぎれ 1回目＝「じかんだよ」で 止まり「つぎへ」・あとで もう いちど
+     (3) もう いちど の じかんぎれ＝こたえが 出て 止まる  (4) つぎの 問題で また 動き、正解で 止まる
+     (5) まちがえたら すぐ 止まり「つぎへ」は 少し おいて 出る  (6) 半分で だいだい・4分の1で しゅ＋「！」  (7) やめる で 止まる -->
 <html lang="ja"><head><meta charset="utf-8"><title>timer check</title></head>
 <body style="margin:0">
 <iframe id="f" src="../logs/silent_index.html" style="width:1024px;height:640px;border:0;display:block"></iframe>
@@ -14,7 +14,7 @@ document.getElementById('f').onload = function () {
   w.onerror = function (m) { errs.push(String(m)); };
   function el(id) { return d.getElementById(id); }
   function ok(c, label) { n++; if (!c) { fails.push(label); } }
-  function choices() { return el('choices').getElementsByClassName('choice'); }
+  function choices() { return w.AGAIN.nodes(el('choices').getElementsByClassName('choice')); }
   function fin(e) {
     if (e) { put('TIMER=FAIL 例外 ' + e + (e && e.stack ? ' ' + e.stack : '')); return; }
     put('TIMER checks=' + n + ' fails=' + fails.length + ' errs=' + errs.length + (fails.length ? ' ' + fails.join(' | ') : '') + (errs.length ? ' ' + errs.join(' | ') : ''));
@@ -35,33 +35,44 @@ document.getElementById('f').onload = function () {
       ok(el('tbar-txt').textContent === 'のこり ' + w.KZ.TIME_SEC[1] + ' びょう', '(1) のこりの 文字 ' + el('tbar-txt').textContent);
     }],
     [(45 + 1) * 1000, function () {}],
-    [5000, function () {
-      ok(G.tries === 1 && !G.done && el('msg').textContent.indexOf('じかんだよ') === 0, '(2) 1回目 tries=' + G.tries + ' msg=' + el('msg').textContent);
-      ok(TM.timer !== null && TM.left > TM.total - 6 && el('tbar').className === 'tbar', '(2) ぼうが もどって 動く left=' + TM.left);
-      ok(el('next-btn').style.display === 'none' && el('hint-btn').style.display === 'none', '(2) つぎへ は まだ 出ない');
+    [2000, function () {
+      ok(G.tries === 1 && G.done && el('msg').textContent.indexOf('じかんだよ！ あとで') === 0 && TM.timer === null, '(2) 1回目 tries=' + G.tries + ' msg=' + el('msg').textContent);
+      ok(choices()[G.qs[0].answerIndex].className.indexOf('right') < 0 && G.qs[3].retry === true && el('hint-btn').style.display === 'none', '(2) こたえは 見せない・あとで もう いちど');
+    }],
+    [100, function () {
+      ok(el('next-btn').style.display !== 'none', '(2) つぎへ が 出る');
+      /* (3) もう いちど の じかんぎれ（45びょう ＋ ヒントを 見る 間も ぼうは うごく） */
+      G.idx = 2; el('next-btn').click();
+      ok(G.qs[G.idx].retry && TM.timer !== null, '(3) もう いちど でも ぼうが 動く');
     }],
     [(45 + 1) * 1000, function () {}],
     [6000, function () {
-      ok(G.done === true && TM.timer === null && el('msg').textContent.indexOf('じかんだよ。こたえは これ') === 0, '(3) 2回目＝こたえ msg=' + el('msg').textContent);
+      ok(G.done === true && TM.timer === null && el('msg').textContent.indexOf('じかんだよ。こたえは これ') === 0, '(3) もう いちど の じかんぎれ＝こたえ msg=' + el('msg').textContent);
       ok(choices()[G.qs[G.idx].answerIndex].className.indexOf('right') >= 0, '(3) こたえに しるし');
     }],
-    [100, function () {
+    [1000, function () {
       /* まわる ようす（requestAnimationFrame）は 画面を 描かない 検査では すすまない＝つぎへ は 手で 出す（fit_check と おなじ） */
       el('next-btn').style.display = 'inline-block';
       el('next-btn').click();
       ok(TM.timer !== null && TM.left === TM.total, '(4) つぎの 問題で また 動く');
+    }],
+    [100, function () {
       choices()[G.qs[G.idx].answerIndex].click();
       ok(TM.timer === null && G.done === true, '(4) 正解で 止まる');
     }],
     [3000, function () {
-      el('next-btn').style.display = 'inline-block'; el('next-btn').click();
-      /* (5) まちがい 1回 → じかんぎれ＝こたえ */
+      el('play-back').click(); el('lv-1').click(); G = w.KZ.uiRound();
+      /* (5) 出た すぐの タップは 受けない（連打よけ） */
+      choices()[G.qs[0].answerIndex].click(); ok(!G.done, '(5) 出た すぐの タップは 受けない');
+    }],
+    [700, function () {
       var q = G.qs[G.idx], k = q.answerIndex === 0 ? 1 : 0;
       choices()[k].click();
-      ok(G.tries === 1 && TM.timer !== null, '(5) まちがい 1回では 止まらない');
-      w.KZ.uiTimeout();
-      ok(G.done === true && TM.timer === null && el('msg').textContent.indexOf('じかんだよ。') === 0, '(5) その あとの じかんぎれ＝こたえ');
+      ok(G.done && TM.timer === null && el('next-btn').style.display === 'none', '(5) まちがい＝止まる・つぎへ は まだ 出ない');
+      w.KZ.uiTimeout(); ok(G.qs.length === G.planned + 1 && el('msg').textContent.indexOf('おしい') === 0, '(5) おわった 問題の じかんぎれは 何も しない');
     }],
+    [1000, function () {}],
+    [100, function () { ok(el('next-btn').style.display !== 'none', '(5) 少し おいて つぎへ が 出る'); }],
     [100, function () {
       el('play-back').click();
       ok(TM.timer === null, '(7) やめる で 止まる');

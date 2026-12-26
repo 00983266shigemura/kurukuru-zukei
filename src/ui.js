@@ -1,7 +1,7 @@
 /* くるくる ずけい ―― 画面（ui.js・古い Safari で動く書き方だけ） */
 (function (global) {
   'use strict';
-  var KZ = global.KZ, doc = global.document;
+  var KZ = global.KZ, doc = global.document, AG = global.AGAIN;   /* AG＝まちがえたとき の 共通部品（again.js） */
   var S = KZ.loadState();          /* きろく */
   var G = null;                    /* いま あそんでいる 1まわり */
   var screen = 'home';
@@ -41,17 +41,17 @@
     var i, qs = [];
     freshen();   /* 始める 前に 新しい 記録が ないか 読みなおす（12/21） */
     for (i = 0; i < S.perRound; i++) { qs.push(KZ.makeQuestion(level)); }
-    G = { level: level, qs: qs, idx: 0, ok: 0, firstOk: 0, leaves: 0, tries: 0, done: false, events: [] };
+    G = { level: level, qs: qs, idx: 0, ok: 0, firstOk: 0, leaves: 0, tries: 0, done: false, events: [], planned: qs.length };
     S.lastLevel = level; KZ.saveState(S);
     show('play');
     renderQuestion();
   }
 
   function renderQuestion() {
-    var q = G.qs[G.idx], box = el('choices'), i, c, wrap, lab, isCount = q.type === 'count';
-    G.tries = 0; G.done = false;
-    stopAnim();
-    setText(el('play-level'), KZ.LEVELS[G.level].name);
+    var q = G.qs[G.idx], box = el('choices'), i, c, wrap, lab, isCount = q.type === 'count', ord, j;
+    G.tries = q.retry ? 1 : 0; G.done = false;   /* もう いちど＝あえば 1まい */
+    stopAnim(); AG.stop();
+    setText(el('play-level'), q.retry ? '' : (q.extra ? 'にた もんだい' : KZ.LEVELS[G.level].name));   /* もう いちど は 下の ことばで 言う＝帯を 1だんに おさめる（のこり時間の ぼうの 場所が ずれない） */
     setText(el('play-no'), (G.idx + 1) + ' ／ ' + G.qs.length + ' もんめ');
     if (ku('dots')) { global.KU.dots(el('play-dots'), G.qs.length, G.idx); }   /* すすみぐあいは 玉（数字は かくして のこす） */
     setText(el('q-text'), KZ.questionText(q));
@@ -66,7 +66,9 @@
     setText(el('q-count'), '');
     /* えらぶ */
     box.innerHTML = '';
-    for (i = 0; i < q.choices.length; i++) {
+    ord = q.retry ? AG.order(q.choices.length, q.answerIndex, KZ.shuffle) : null;   /* もう いちど＝こたえの 場所を かえる（中の 番号 data-i は そのまま） */
+    for (j = 0; j < q.choices.length; j++) {
+      i = ord ? ord[j] : j;
       wrap = doc.createElement('div'); wrap.className = 'choice'; wrap.setAttribute('data-i', String(i));
       if (isCount) {
         wrap.className += ' choice-count';
@@ -84,8 +86,11 @@
     el('msg').className = 'msg';
     el('next-btn').style.display = 'none';
     el('hint-btn').style.display = (q.type === 'count') ? 'none' : 'inline-block';
+    AG.hold(box, q.retry ? 2000 : 500, !!q.retry);
     startTimer(KZ.timeFor(q));
     sayQ();
+    /* もう いちど＝ヒントを はじめから（まわりかたを すこし だけ 見せる・かぞえる 型は 数えかた） */
+    if (q.retry) { if (isCount) { setText(el('msg'), AG.HEAD + KZ.COUNT_HINT); } else { onHint(); } }
   }
   /* 問題文（と 添え書き）を きいて まる の こえで 読む（しげ指示 12/19）。こえが 出せない ときは KV が おとなの 帯を 出す */
   function sayQ() {
@@ -116,24 +121,27 @@
       paintTimer();
     }, 250);
   }
-  /* じかんぎれ＝まちがい 1回と おなじ あつかい（1回目＝ヒントの うごき＋ぼうが もどる／2回目＝こたえ）。ばつは ない */
+  /* じかんぎれ＝まちがい 1回と おなじ あつかい（1回目＝あとで もう いちど／もう いちど の ときは こたえ）。ばつは ない */
   function onTimeout() {
     var q;
     if (!G || G.done || screen !== 'play') { return; }
     q = G.qs[G.idx];
+    if (!q.retry && !q.extra) { firstMiss('じかんだよ！ '); return; }
     G.tries++;
-    if (G.tries === 1) {
-      KZ.snd.play('oshii');
-      if (q.type !== 'count') { onHint(); }
-      setText(el('msg'), 'じかんだよ！ もういちど えらんでみよう');
-      el('msg').className = 'msg warn';
-      el('hint-btn').style.display = 'none';
-      startTimer(KZ.timeFor(q));
-    } else {
-      revealAnswer(q, 'じかんだよ。');
-    }
+    revealAnswer(q, 'じかんだよ。');
   }
-  /* こたえを 出して、まわる ようすを 見せる（2回 まちがえた とき・2回目の じかんぎれ） */
+  /* 1回目の まちがい＝この 問題は ここで おわり。あとで もう いちど（しくみは 共通部品 again.js） */
+  function firstMiss(head) {
+    var g = G, i = G.idx;
+    G.tries++; G.done = true; stopTimer(); stopAnim();
+    KZ.snd.play('oshii');
+    AG.put(G.qs, G.idx, null, function () { return KZ.makeQuestion(G.level); });
+    setText(el('msg'), head + AG.MSG);
+    el('msg').className = 'msg warn';
+    el('hint-btn').style.display = 'none';
+    AG.later(function () { el('next-btn').style.display = 'inline-block'; }, 1200, function () { return G === g && G.idx === i && G.done; });
+  }
+  /* こたえを 出して、まわる ようすを 見せる（もう いちど でも まちがえた とき） */
   function revealAnswer(q, head) {
     var nodes = choiceNodes();
     G.done = true; stopTimer();
@@ -147,8 +155,8 @@
   }
 
   function paintChoices() {
-    var q = G.qs[G.idx], nodes = el('choices').getElementsByTagName('canvas'), i;
-    for (i = 0; i < nodes.length; i++) { KZ.paintCanvas(nodes[i], q.choices[i], 0); }
+    var q = G.qs[G.idx], nodes = choiceNodes(), i, cv;
+    for (i = 0; i < nodes.length; i++) { cv = nodes[i].getElementsByTagName('canvas')[0]; if (cv) { KZ.paintCanvas(cv, q.choices[i], 0); } }
   }
 
   function repeatArrow(dir, times, size) {
@@ -157,7 +165,7 @@
     return s;
   }
 
-  function choiceNodes() { return el('choices').getElementsByClassName('choice'); }
+  function choiceNodes() { return AG.nodes(el('choices').getElementsByClassName('choice')); }   /* 中の 番号の じゅん */
 
   function onChoice(i) {
     var q = G.qs[G.idx], nodes = choiceNodes(), node = nodes[i], leaves = 0;
@@ -168,23 +176,18 @@
       setText(node.getElementsByClassName('mark')[0], '✓ せいかい');
       leaves = (G.tries === 0) ? 2 : 1;
       KZ.snd.play(G.tries === 0 ? 'ok' : 'ok2');
-      G.ok++; if (G.tries === 0) { G.firstOk++; }
+      if (!q.extra) { G.ok++; if (G.tries === 0) { G.firstOk++; } }   /* はさんだ にた もんだい は 数えない */
       G.leaves += leaves;
-      setText(el('msg'), (G.tries === 0 ? 'せいかい！ はっぱ 2まい' : 'せいかい！ はっぱ 1まい'));
+      setText(el('msg'), (G.tries === 0 ? 'せいかい！ はっぱ 2まい' : 'せいかい！ なおせたね。はっぱ 1まい。まわる ようすを みてね'));
       el('msg').className = 'msg good';
       if (ku('sparkle')) { global.KU.sparkle(node); }   /* こたえた あとの 小さな 粒（K27・10個） */
       playTurnAnim(q, function () { el('next-btn').style.display = 'inline-block'; }, 650);
     } else {
-      G.tries++;
       node.className += ' wrong';
       setText(node.getElementsByClassName('mark')[0], '！ ちがう');
-      if (G.tries === 1) {
-        KZ.snd.play('oshii');
-        setText(el('msg'), 'おしい！ もういちど えらんでみよう');
-        el('msg').className = 'msg warn';
-      } else {
-        revealAnswer(q, '');
-      }
+      if (!q.retry && !q.extra) { firstMiss('おしい！ '); return; }
+      G.tries++;
+      revealAnswer(q, '');
     }
     el('hint-btn').style.display = 'none';
   }
@@ -247,7 +250,7 @@
       if (t < 1) { animTimer = requestFrame(step); } else { animTimer = null; KZ.paintCanvas(canvas, view, 0); }
     }
     animTimer = requestFrame(step);
-    setText(el('msg'), 'こっちに まわるよ。●や しるしが どこへ いくか みてね');
+    setText(el('msg'), (q.retry ? AG.HEAD : '') + 'こっちに まわるよ。●や しるしが どこへ いくか みてね');
     el('msg').className = 'msg';
   }
 
@@ -259,15 +262,15 @@
 
   function finishRound() {
     var stat = S.lv[G.level], events, i, lines = [], stars = '', adultId = null;
-    stat.rounds++; stat.q += G.qs.length; stat.ok += G.ok;
+    stat.rounds++; stat.q += G.planned; stat.ok += G.ok;
     events = KZ.addLeaves(S, G.leaves);
     KZ.saveState(S);
     for (i = 0; i < events.length; i++) { if (events[i].kind === 'adult') { zlSync(); break; } }   /* うまれた ときに その虫を 送る（届かなければ 次に 開いた とき） */
-    for (i = 0; i < G.qs.length; i++) { stars += (i < G.firstOk) ? '★' : (i < G.ok ? '☆' : '・'); }
-    setText(el('res-title'), G.ok === G.qs.length ? 'ぜんぶ せいかい！' : 'おつかれさま！');
-    setText(el('res-score'), G.qs.length + 'もんちゅう ' + G.ok + 'もん せいかい');
+    for (i = 0; i < G.planned; i++) { stars += (i < G.firstOk) ? '★' : (i < G.ok ? '☆' : '・'); }
+    setText(el('res-title'), G.ok === G.planned ? 'ぜんぶ せいかい！' : 'おつかれさま！');
+    setText(el('res-score'), G.planned + 'もんちゅう ' + G.ok + 'もん せいかい');
     setText(el('res-stars'), stars);
-    if (ku('stars')) { global.KU.stars(el('res-stars'), G.firstOk, G.ok, G.qs.length); }   /* 字は 同じ ★☆・。1つずつ 出す */
+    if (ku('stars')) { global.KU.stars(el('res-stars'), G.firstOk, G.ok, G.planned); }   /* 字は 同じ ★☆・。1つずつ 出す */
     setText(el('res-leaves'), 'はっぱ ＋' + G.leaves + 'まい（ぜんぶで ' + S.total + 'まい）');
     for (i = 0; i < events.length; i++) {
       if (events[i].kind === 'stage') { lines.push(KZ.STAGE_NAME[events[i].stage] + ' に なった！'); }
@@ -275,15 +278,15 @@
       if (events[i].kind === 'lap') { lines.push('ぜんぶの いきものが そろった！ ' + events[i].lap + 'しゅうめ'); }
     }
     /* もりあがる おと＝ぜんぶ せいかいは ながい ファンファーレ。そだったら キラキラを つづけて */
-    KZ.snd.play(G.ok === G.qs.length ? 'perfect' : 'round');
-    if (lines.length > 0) { KZ.snd.play('grow', G.ok === G.qs.length ? 1.5 : 1.1); }
+    KZ.snd.play(G.ok === G.planned ? 'perfect' : 'round');
+    if (lines.length > 0) { KZ.snd.play('grow', G.ok === G.planned ? 1.5 : 1.1); }
     if (lines.length === 0) { lines.push(KZ.STAGE_NAME[KZ.stageOf(S.cLeaves)] + ' が そだっているよ（せいちゅうまで あと ' + (KZ.GROW[3] - S.cLeaves) + 'まい）'); }
     setText(el('res-events'), lines.join(' ／ '));
     lastRes = adultId ? { stage: 3, id: adultId } : { stage: KZ.stageOf(S.cLeaves), id: KZ.nextZid(S).id };
     KZ.paintStage(el('res-egg'), lastRes.stage, lastRes.id);
     if (ku('meter')) { global.KU.meter(el('res-meter'), adultId ? 1 : S.cLeaves / KZ.GROW[3], adultId ? 'うまれた！' : 'はっぱ ' + Math.min(S.cLeaves, KZ.GROW[3]) + '／' + KZ.GROW[3]); }
     /* つぎの レベルの おすすめ（4／5 以上 で ひとつ 上を すすめる）。字は 中の span へ（ボタンの 絵を 消さない） */
-    if (G.level < 3 && G.firstOk >= Math.ceil(G.qs.length * 0.8)) {
+    if (G.level < 3 && G.firstOk >= Math.ceil(G.planned * 0.8)) {
       el('res-up').style.display = 'inline-block';
       setText(el('res-up-t'), 'つぎは「' + KZ.LEVELS[G.level + 1].name + '」に チャレンジ');
     } else { el('res-up').style.display = 'none'; }
@@ -544,7 +547,7 @@
     el('choices').addEventListener('click', function (ev) {
       var t = ev.target, n = 0;
       while (t && n < 5) {
-        if (t.getAttribute && t.getAttribute('data-i') !== null) { onChoice(parseInt(t.getAttribute('data-i'), 10)); return; }
+        if (t.getAttribute && t.getAttribute('data-i') !== null) { if (!AG.held()) { onChoice(parseInt(t.getAttribute('data-i'), 10)); } return; }
         t = t.parentNode; n++;
       }
     }, false);

@@ -28,24 +28,28 @@ document.getElementById('f').onload = function () {
   }
   function stop() { throw 'shot'; }
   try {
-    w.KZ.seed(7);
+    w.KZ.seed(7); w.AGAIN.gate = false;   /* 連打よけの 待ちは 自己点検（K21）と timer_check で 見る */
     if (meas('home')) { stop(); }
-    var L, r, q, ch, k, done;
+    var L, r, q, ch, k, G, cq, w0;
     for (L = 1; L <= 3; L++) {
       for (r = 0; r < 6; r++) {
-        el('lv-' + L).click();
-        for (q = 0; q < 5; q++) {
-          if (meas('play' + L)) { stop(); }
-          ch = el('choices').getElementsByClassName('choice');
-          for (k = 0; k < 3 && k < ch.length; k++) {
-            done = el('msg').className.indexOf('good') >= 0 || el('next-btn').style.display !== 'none' || el('msg').textContent.indexOf('こたえは') === 0;
-            if (done) { break; }
-            ch[k].click();
-          }
+        /* さいごの 1まわりは 10もん ぜんぶ まちがえる＝玉（すすみぐあい）が いちばん ふえる すがた */
+        w0 = r === 5; w.KZ.uiState().perRound = w0 ? 10 : 5;
+        el('lv-' + L).click(); G = w.KZ.uiRound();
+        for (q = 0; q < 24 && el('scr-play').style.display !== 'none'; q++) {
+          cq = G.qs[G.idx];
+          if (meas((cq.retry ? 'again' : 'play') + L)) { stop(); }
+          ch = w.AGAIN.nodes(el('choices').getElementsByClassName('choice'));
+          k = (w0 || (cq.retry ? r % 2 : (q + r) % 2)) ? (cq.answerIndex === 0 ? 1 : 0) : cq.answerIndex;
+          ch[k].click();
+          if (!G.done) { errs.push('こたえても おわらない ' + L + '-' + r + '-' + q); }
+          if (k !== cq.answerIndex && !cq.retry && !cq.extra && meas('miss' + L)) { stop(); }
           el('next-btn').style.display = 'inline-block';
           if (meas('ans' + L)) { stop(); }
           el('next-btn').click();
         }
+        if (el('scr-result').style.display === 'none') { errs.push('けっかに つかない ' + L + '-' + r); }
+        w.KZ.uiState().perRound = 5;
         if (meas('result' + L)) { stop(); }
         el('res-home').click();
       }

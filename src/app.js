@@ -10,7 +10,7 @@
 
   var KZ = {};
   /* このファイルを直したら この数字を +1 する。version.txt にも同じ数字を書く（build_app.py が照合する） */
-  KZ.APP_VERSION = 19;
+  KZ.APP_VERSION = 20;
   KZ.SCHEMA = 1;          /* 端末内保存の形。変えると古い記録は捨てて作り直す */
   KZ.STORE_KEY = 'kurukuru_zukei_v1';
   /* ずかんの つながり（zlink.js・6本 共通）での アプリ名。控え（S.zl）と つなぐ設定（S.zlOn）は 上の きろくの 中に 置く（K29） */
@@ -849,6 +849,8 @@
   /* もんだいの 添え書き（問題の 一部）＝画面に 出さず、問題文の すぐ あとに こえで 読む（v15） */
   function markNote(q) { return q.type === 'toka' ? '●が ついている えを よく みてね' : (q.type === 'card' ? 'えの ばしょと むきを ぜんぶ みてね' : ''); }
   KZ.markNote = markNote;
+  /* なんかい まわしたか の ヒント（もう いちど の とき・答えは 見せない） */
+  KZ.COUNT_HINT = 'しるしを みながら、かみを まわす つもりで 1かい、2かい と かぞえてね';
 
   /* ================= こえの 一覧（v15）＝読む 文の 全部。tools/voice_list.html → make_voice.py が 録音する =================
      問題文は 画面に 出さず、きいて まる の こえ（KVOICE）で 読む（しげ指示 12/19）。ここに 無い 文は 自己点検が FAIL に する */
@@ -1596,6 +1598,49 @@
     lines.push('K26 おした てごたえ: 対象=' + list.length + '個 press付く=' + on + ' 外れる=' + off + ' へこむ速さ=' + b2 + '（' + b1 + '）');
     lines.push('K26 対象の一覧: ' + names.join(','));
     if (f26 === 0) { keys.push('K26'); }
+
+    /* K21・K23 まちがえたとき＝その場で えらびなおせない→あとで もう いちど（ヒントつき）→それでも なら こたえ */
+    (function () {
+      var AG = global.AGAIN, f0 = fail, lv, r, G, q, n0, at, rq, w, moved = 0, tried = 0, guard, near, last, types = {}, tmOn = KZ.uiTimer().on;
+      function el(id) { return doc.getElementById(id); }
+      function node(i) { return AG.nodes(el('choices').getElementsByClassName('choice'))[i]; }
+      function wrongOf(x) { return x.answerIndex === 0 ? 1 : 0; }
+      function tap(i) { fire(node(i), 'click'); }
+      function next() { el('next-btn').style.display = 'inline-block'; fire(el('next-btn'), 'click'); }
+      function shownAt(i) { var a = el('choices').getElementsByClassName('choice'), z; for (z = 0; z < a.length; z++) { if (a[z].getAttribute('data-i') === String(i)) { return z; } } return -1; }
+      function start(l) { fire(el('lv-' + l), 'click'); G = KZ.uiRound(); }
+      KZ.uiTimer().on = false; AG.gate = false; AG.until = 0;
+      for (lv = 1; lv <= 3; lv++) { for (r = 0; r < 8; r++) {
+        KZ.seed(100 * lv + r); start(lv); q = G.qs[0]; n0 = G.qs.length; types[q.type] = true;
+        w = wrongOf(q); tap(w);
+        ok(G.done && G.leaves === 0 && el('next-btn').style.display !== 'none' && hasCls(node(w), 'wrong') && !hasCls(node(q.answerIndex), 'right') && el('msg').textContent === 'おしい！ ' + AG.MSG, 'K21 1かいめ＝こたえを みせずに つぎへ ' + q.type);
+        tap(q.answerIndex); ok(G.ok === 0 && !hasCls(node(q.answerIndex), 'right'), 'K21 そのばで えらびなおせない ' + q.type);
+        at = -1; for (i = 0; i < G.qs.length; i++) { if (G.qs[i].retry) { at = i; } }
+        ok(G.qs.length === n0 + 1 && at === 3 && G.qs[at].choices === q.choices, 'K23 おなじ もんだいが ' + at + 'もん あと');
+        next(); tap(G.qs[1].answerIndex); next(); tap(G.qs[2].answerIndex); next();
+        rq = G.qs[G.idx]; tried++; if (shownAt(rq.answerIndex) !== rq.answerIndex) { moved++; }
+        ok(rq.retry && el('msg').textContent.indexOf(AG.HEAD + (rq.type === 'count' ? KZ.COUNT_HINT : 'こっちに まわるよ')) === 0, 'K21 もう いちど＝ヒントが はじめから ' + el('msg').textContent);
+        if (r % 2) { tap(rq.answerIndex); ok(G.done && G.ok === 3 && G.firstOk === 2 && G.leaves === 5, 'K21 なおせた＝はっぱ 1まい ' + G.leaves); }
+        else { tap(wrongOf(rq)); ok(G.done && G.ok === 2 && hasCls(node(rq.answerIndex), 'right') && el('msg').textContent.indexOf('こたえは これ') === 0 && G.qs.length === n0 + 1, 'K21 もう いちども まちがい＝こたえ・もう ふえない'); }
+        fire(el('play-back'), 'click');
+      } }
+      ok(moved === tried, 'K23 こたえの ばしょが まえと かわる ' + moved + '／' + tried);
+      start(1); n0 = G.planned; guard = 0; near = 0; last = null;
+      while (el('scr-play').style.display !== 'none' && guard < 40) { q = G.qs[G.idx]; if (last && q.retry && q.choices === last.choices) { near++; } last = q; tap(wrongOf(q)); next(); guard++; }
+      ok(el('scr-result').style.display !== 'none' && guard === n0 * 2 && near === 0 && G.ok === 0, 'K23 ぜんぶ まちがえても おわる（' + guard + 'もん・すぐ つづけて ' + near + '）');
+      start(1); while (G.idx < n0 - 1) { tap(G.qs[G.idx].answerIndex); next(); }
+      tap(wrongOf(G.qs[G.idx])); ok(G.qs.length === n0 + 2 && G.qs[n0].extra && G.qs[n0 + 1].retry, 'K23 さいごの まちがい＝あいだに にた もんだい');
+      next(); tap(G.qs[G.idx].answerIndex); next(); tap(G.qs[G.idx].answerIndex); next();
+      ok(G.ok === n0 && G.firstOk === n0 - 1 && el('res-score').textContent.indexOf(n0 + 'もんちゅう ' + n0 + 'もん') === 0, 'K23 けっかは よていの もんだいすう（' + el('res-score').textContent + '）');
+      AG.gate = true; start(1); q = G.qs[0]; tap(q.answerIndex); ok(!G.done, 'K21 でた すぐの れんだは うけない');
+      AG.hold(el('choices'), 2000, true); ok(AG.held() && el('choices').style.opacity === '0.45', 'K21 ヒントを みる あいだは おせない');
+      AG.gate = false; AG.hold(el('choices'), 0, false); tap(q.answerIndex); ok(G.done && el('choices').style.opacity === '', 'K21 あとは おせる');
+      fire(el('play-back'), 'click'); KZ.seed(null);
+      AG.gate = true; KZ.uiTimer().on = tmOn;
+      lines.push('K21 そのばで えらびなおせない・もう いちど は ヒントつき・2かいめで こたえ（' + tried + 'かい・かた ' + Object.keys(types).join(' ') + '）');
+      lines.push('K23 まちがえた もんだいは 2もん はさんで もう いちど（こたえの ばしょが かわる ' + moved + '／' + tried + '）');
+      if (fail === f0) { keys.push('K21'); keys.push('K23'); }
+    })();
 
     /* K30 エラーの帯＝わざと window.onerror を 呼ぶと 帯が 出て、文が 入る */
     band = doc.getElementById('err-band');
